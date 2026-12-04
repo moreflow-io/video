@@ -4,9 +4,12 @@ import {
   buildStoryboardVttCueStyle,
   buildVideoManifestUrl,
   buildVideoObjectJsonLd,
+  createMoreflowVideoController,
   createVideoTelemetryController,
+  DEFAULT_ACCENT_COLOR,
   findStoryboardCueAtTime,
   formatIso8601Duration,
+  isSafeHttpUrl,
   loadVideoManifest,
   loadVideoTranscript,
   parseAspectRatioCss,
@@ -14,6 +17,7 @@ import {
   parseVttTimestamp,
   percentToBucketIndex,
   resolvePlayerConfig,
+  sanitizeAccentColor,
   type PublicVideoManifest,
   type VideoTelemetryEvent
 } from './index';
@@ -133,6 +137,21 @@ describe('manifest, config, and JSON-LD', () => {
     expect(resolved.controlToggles.speed).toBe(true);
     expect(parseAspectRatioCss('9:16')).toBe('9 / 16');
     expect(parseAspectRatioCss(null)).toBe('16 / 9');
+
+    expect(sanitizeAccentColor('#abc')).toBe('#abc');
+    expect(sanitizeAccentColor('#16a34a')).toBe('#16a34a');
+    expect(sanitizeAccentColor('#16a34a80')).toBe('#16a34a80');
+    expect(sanitizeAccentColor('red; background: url(javascript:alert(1))')).toBe(DEFAULT_ACCENT_COLOR);
+    expect(
+      resolvePlayerConfig(sampleManifest.playerConfig, { accentColor: 'not-a-hex' }).accentColor
+    ).toBe(DEFAULT_ACCENT_COLOR);
+
+    expect(isSafeHttpUrl('https://moreflow.io/demo')).toBe(true);
+    expect(isSafeHttpUrl('http://localhost:3000/demo')).toBe(true);
+    expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeHttpUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+    expect(isSafeHttpUrl('/relative')).toBe(false);
+    expect(isSafeHttpUrl('')).toBe(false);
   });
 
   it('formats ISO 8601 durations and builds VideoObject JSON-LD', () => {
@@ -183,7 +202,11 @@ describe('telemetry engine', () => {
     telemetry.recordImpression(true);
     telemetry.recordImpression(true);
 
-    expect(events.filter((e) => e.name === 'video_impression')).toHaveLength(2);
+    const impressions = events.filter((e) => e.name === 'video_impression');
+    expect(impressions).toEqual([
+      { name: 'video_impression', properties: { video_id: 'pub_abc123', embed_loaded: true, in_viewport: false } },
+      { name: 'video_impression', properties: { video_id: 'pub_abc123', embed_loaded: false, in_viewport: true } }
+    ]);
 
     telemetry.recordPlay(false);
     telemetry.recordPlay(false);
@@ -240,5 +263,38 @@ describe('telemetry engine', () => {
     expect(percentToBucketIndex(25)).toBe(5);
     expect(percentToBucketIndex(100)).toBe(19);
     expect(bitmapToBucketsString((1 << 0) | (1 << 5) | (1 << 19))).toBe('0,5,19');
+  });
+
+  it('aborts attach cleanly when destroy() is called before hls.js resolves', async () => {
+    const hlsCtorSpy = vi.fn();
+    vi.doMock('hls.js', () => ({
+      default: Object.assign(hlsCtorSpy, {
+        isSupported: () => true,
+        Events: { MANIFEST_PARSED: 'mp', LEVEL_SWITCHED: 'ls', ERROR: 'err' }
+      })
+    }));
+
+    const controller = createMoreflowVideoController({ manifest: sampleManifest });
+    const fakeVideo = {
+      src: '',
+      readyState: 0,
+      currentTime: 0,
+      duration: 125,
+      muted: false,
+      volume: 1,
+      paused: true,
+      canPlayType: () => '',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn()
+    } as unknown as HTMLVideoElement;
+
+    const attachPromise = controller.attach(fakeVideo);
+    controller.destroy();
+    await attachPromise;
+
+    expect(controller.getState().attached).toBe(false);
+    expect(hlsCtorSpy).not.toHaveBeenCalled();
+    expect(fakeVideo.src).toBe('');
+    vi.doUnmock('hls.js');
   });
 });

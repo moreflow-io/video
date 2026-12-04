@@ -112,6 +112,8 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
   let hlsInstance: HlsInstanceLike | null = null;
   let lastKnownTime = 0;
   let cleanupListeners: (() => void) | null = null;
+  let destroyed = false;
+  let attachSeq = 0;
   let maxSeekOverride: number | null | undefined = options.maxSeekSeconds;
   let clampEnabled =
     options.seekClampEnabled ??
@@ -168,7 +170,9 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
   };
 
   const attach = async (video: HTMLVideoElement): Promise<void> => {
+    if (destroyed) return;
     if (videoEl === video && state.attached) return;
+    const seq = ++attachSeq;
     detachVideoListeners();
     hlsInstance?.destroy();
     hlsInstance = null;
@@ -283,6 +287,14 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     }
 
     const HlsCtor = await loadHlsConstructor();
+    if (destroyed || seq !== attachSeq) {
+      if (destroyed) {
+        detachVideoListeners();
+        if (videoEl === video) videoEl = null;
+        state.attached = false;
+      }
+      return;
+    }
     if (HlsCtor && HlsCtor.isSupported()) {
       const hls = new HlsCtor({ enableWorker: true });
       hlsInstance = hls;
@@ -436,6 +448,10 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
   };
 
   const destroy = (): void => {
+    destroyed = true;
+    attachSeq += 1;
+    state.attached = false;
+    state.playing = false;
     detachVideoListeners();
     hlsInstance?.destroy();
     hlsInstance = null;

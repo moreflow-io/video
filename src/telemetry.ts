@@ -114,6 +114,7 @@ export function createVideoTelemetryController(options: VideoTelemetryOptions): 
   };
 
   const recordImpression = (inViewport: boolean): void => {
+    const wasEmbedAlreadySent = impressionEmbedSent;
     if (inViewport) {
       if (impressionViewportSent) return;
       impressionViewportSent = true;
@@ -126,7 +127,7 @@ export function createVideoTelemetryController(options: VideoTelemetryOptions): 
       name: 'video_impression',
       properties: {
         video_id: options.videoId,
-        embed_loaded: true,
+        embed_loaded: !wasEmbedAlreadySent,
         in_viewport: inViewport
       }
     };

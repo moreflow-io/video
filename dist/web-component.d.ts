@@ -5,9 +5,11 @@ export declare class MoreflowVideoElement extends BaseHtmlElement {
     private manifest;
     private observer;
     private activated;
+    private fetchSeq;
+    private activateSeq;
     connectedCallback(): void;
     disconnectedCallback(): void;
-    attributeChangedCallback(): void;
+    attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void;
     private initManifest;
     private setupViewportObserver;
     private mountAnimatedPreview;

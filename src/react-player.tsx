@@ -5,7 +5,7 @@ import {
   type MoreflowVideoControllerState
 } from './controller';
 import { buildVideoObjectJsonLd } from './json-ld';
-import { loadVideoManifest, loadVideoTranscript, parseAspectRatioCss, resolvePlayerConfig } from './manifest';
+import { isSafeHttpUrl, loadVideoManifest, loadVideoTranscript, parseAspectRatioCss, resolvePlayerConfig } from './manifest';
 import { MoreflowVideoControls } from './react-controls';
 import { MoreflowVideoTranscript } from './react-transcript';
 import { parseStoryboardVtt } from './storyboard';
@@ -116,7 +116,7 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
       previewUrl: '',
       storyboardUrl: '',
       storyboardVttUrl: '',
-      playerConfig: options.playerConfig ?? null,
+      playerConfig: null,
       chapters: [],
       captions: [],
       transcriptUrl: null,
@@ -128,8 +128,7 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
     options.videoId,
     options.title,
     options.durationSeconds,
-    options.posterUrl,
-    options.playerConfig
+    options.posterUrl
   ]);
   const manifest = options.manifest ?? synthesizedManifest ?? fetchedManifest;
 
@@ -152,12 +151,21 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
   const [inViewport, setInViewport] = useState(false);
   const [showAnimatedPreview, setShowAnimatedPreview] = useState(false);
   const [storyboardCues, setStoryboardCues] = useState<StoryboardCue[]>([]);
+  const [controllerVersion, setControllerVersion] = useState(0);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const controllerRef = useRef<MoreflowVideoController | null>(null);
   const pendingSeekSecondsRef = useRef<number | null>(null);
   const pendingRestartUnmutedRef = useRef(false);
+  const inViewportRef = useRef(false);
+  const manifestRef = useRef(manifest);
+  manifestRef.current = manifest;
+  const configRef = useRef(config);
+  configRef.current = config;
+  const trackRef = useRef(options.track);
+  trackRef.current = options.track;
+  const hasTrack = Boolean(options.track);
   const callbacksRef = useRef(options.callbacks);
   callbacksRef.current = options.callbacks;
   const maxSeekRef = useRef<number | null | undefined>(options.maxSeekSeconds);
@@ -178,7 +186,7 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
     return () => {
       cancelled = true;
     };
-  }, [options.manifest, options.videoId, options.mediaBaseUrl, options.fetch]);
+  }, [options.manifest, directHlsUrl, options.videoId, options.mediaBaseUrl, options.fetch]);
 
   useEffect(() => {
     if (options.transcript || !manifest?.transcriptUrl || !(options.showTranscript ?? config.showTranscript)) {
@@ -195,17 +203,22 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
     };
   }, [options.transcript, manifest?.transcriptUrl, options.showTranscript, config.showTranscript, options.fetch]);
 
+  const mediaPublicKey = manifest?.publicKey;
+  const mediaHlsUrl = manifest?.hlsUrl;
+
   useEffect(() => {
-    if (!manifest) return;
+    const currentManifest = manifestRef.current;
+    if (!currentManifest || !mediaHlsUrl) return;
+    const currentConfig = configRef.current;
     controllerRef.current?.destroy();
     const ctrl = createMoreflowVideoController({
-      manifest,
-      heroUnmuteMode: config.heroUnmuteMode,
-      mutedAutoplay: config.autoplay && config.muted,
+      manifest: currentManifest,
+      heroUnmuteMode: currentConfig.heroUnmuteMode,
+      mutedAutoplay: currentConfig.autoplay && currentConfig.muted,
       initialTimeSeconds: options.initialTimeSeconds,
       seekClampEnabled: options.seekClampEnabled,
       getMaxSeekSeconds: () => maxSeekRef.current,
-      track: options.track,
+      track: hasTrack ? (name, properties) => trackRef.current?.(name, properties) : undefined,
       beaconUrl: options.beaconUrl,
       callbacks: {
         onPlay: () => {
@@ -226,13 +239,14 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
       onStateChange: (next) => setState(next)
     });
     controllerRef.current = ctrl;
-    ctrl.telemetry.recordImpression(false);
+    ctrl.telemetry.recordImpression(inViewportRef.current);
     setState(ctrl.getState());
+    setControllerVersion((v) => v + 1);
     return () => {
       ctrl.destroy();
       controllerRef.current = null;
     };
-  }, [manifest, config.heroUnmuteMode, config.autoplay, config.muted, options.track, options.beaconUrl, options.initialTimeSeconds]);
+  }, [mediaPublicKey, mediaHlsUrl, hasTrack, options.beaconUrl, options.initialTimeSeconds]);
 
   useEffect(() => {
     controllerRef.current?.setSeekClampEnabled(
@@ -247,8 +261,9 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
+          inViewportRef.current = entry.isIntersecting;
+          setInViewport(entry.isIntersecting);
           if (entry.isIntersecting) {
-            setInViewport(true);
             controllerRef.current?.telemetry.recordImpression(true);
             if ((config.posterMode === 'animated' || config.posterMode === 'hero') && !shouldSkipAnimatedPreview()) {
               setShowAnimatedPreview(true);
@@ -271,7 +286,7 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
       .then((res) => (res.ok ? res.text() : ''))
       .then((text) => {
         if (!cancelled && text) {
-          setStoryboardCues(parseStoryboardVtt(text, manifest.storyboardUrl));
+          setStoryboardCues(parseStoryboardVtt(text, manifest.storyboardVttUrl || manifest.storyboardUrl));
         }
       })
       .catch(() => undefined);
@@ -298,22 +313,26 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
   useEffect(() => {
     if (!activated || !videoRef.current || !controllerRef.current) return;
     const ctrl = controllerRef.current;
-    if (!ctrl.getState().attached) {
-      void ctrl.attach(videoRef.current).then(async () => {
-        if (pendingRestartUnmutedRef.current) {
-          pendingRestartUnmutedRef.current = false;
-          await ctrl.restartUnmuted().catch(() => undefined);
-          return;
-        }
-        if (pendingSeekSecondsRef.current !== null) {
-          const targetSeconds = pendingSeekSecondsRef.current;
-          pendingSeekSecondsRef.current = null;
-          ctrl.seek(targetSeconds);
-        }
-        await ctrl.play().catch(() => undefined);
-      });
-    }
-  }, [activated]);
+    if (ctrl.getState().attached) return;
+    let cancelled = false;
+    void ctrl.attach(videoRef.current).then(async () => {
+      if (cancelled) return;
+      if (pendingRestartUnmutedRef.current) {
+        pendingRestartUnmutedRef.current = false;
+        await ctrl.restartUnmuted().catch(() => undefined);
+        return;
+      }
+      if (pendingSeekSecondsRef.current !== null) {
+        const targetSeconds = pendingSeekSecondsRef.current;
+        pendingSeekSecondsRef.current = null;
+        ctrl.seek(targetSeconds);
+      }
+      await ctrl.play().catch(() => undefined);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activated, controllerVersion]);
 
   const togglePlay = useCallback(async () => {
     if (!activated) {
@@ -461,10 +480,11 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
   const showTranscriptPanel = props.showTranscript ?? config.showTranscript;
 
   const endCta = config.endCta;
+  const safeEndCta = endCta && isSafeHttpUrl(endCta.url) ? endCta : null;
   const isTimedCtaVisible = Boolean(
     endCta?.atSeconds !== null && endCta?.atSeconds !== undefined && state.currentTime >= endCta.atSeconds
   );
-  const showCtaOverlay = Boolean((endCta || props.renderCta) && (ended || isTimedCtaVisible));
+  const showCtaOverlay = Boolean((safeEndCta || props.renderCta) && (ended || isTimedCtaVisible));
 
   const resolvedJsonLd = useMemo(() => {
     if (props.jsonLd === false) return null;
@@ -474,11 +494,20 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
   }, [props.jsonLd, manifest, player.transcript]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+      return;
+    }
     const target = event.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    ) {
       return;
     }
     const key = event.key;
+    if (key === ' ' && target && (target.tagName === 'BUTTON' || target.tagName === 'A' || Boolean(target.closest('button, a')))) {
+      return;
+    }
     if (key === ' ' || key === 'k') {
       event.preventDefault();
       void player.togglePlay();
@@ -590,6 +619,7 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
           <>
             <video
               ref={player.videoRef}
+              crossOrigin="anonymous"
               playsInline
               muted={state.muted}
               loop={config.loop}
@@ -684,12 +714,12 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
                 ctaId: endCta?.ctaId ?? 'end_cta',
                 recordCtaClick: (id) => player.recordCtaClick(id ?? endCta?.ctaId ?? 'end_cta')
               })
-            ) : endCta ? (
+            ) : safeEndCta ? (
               <a
-                href={endCta.url}
-                target={endCta.openInNewTab ? '_blank' : undefined}
-                rel={endCta.openInNewTab ? 'noopener noreferrer' : undefined}
-                onClick={() => player.recordCtaClick(endCta.ctaId ?? 'end_cta')}
+                href={safeEndCta.url.trim()}
+                target={safeEndCta.openInNewTab ? '_blank' : undefined}
+                rel={safeEndCta.openInNewTab ? 'noopener noreferrer' : undefined}
+                onClick={() => player.recordCtaClick(safeEndCta.ctaId ?? 'end_cta')}
                 style={{
                   padding: '12px 20px',
                   borderRadius: 'var(--mf-video-radius, 8px)',
@@ -699,7 +729,7 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
                   textDecoration: 'none'
                 }}
               >
-                {endCta.label}
+                {safeEndCta.label}
               </a>
             ) : null}
           </div>

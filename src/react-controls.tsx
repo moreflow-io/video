@@ -103,15 +103,19 @@ export function MoreflowVideoControls(props: MoreflowVideoControlsProps) {
     if (safeDuration <= 0) return;
     if (event.key === 'ArrowRight') {
       event.preventDefault();
+      event.stopPropagation();
       props.onSeek(clampTarget(currentTime + 5));
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
+      event.stopPropagation();
       props.onSeek(clampTarget(currentTime - 5));
     } else if (event.key === 'Home') {
       event.preventDefault();
+      event.stopPropagation();
       props.onSeek(0);
     } else if (event.key === 'End') {
       event.preventDefault();
+      event.stopPropagation();
       props.onSeek(clampTarget(safeDuration));
     }
   };

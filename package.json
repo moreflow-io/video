@@ -1,6 +1,6 @@
 {
   "name": "@moreflow/video",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-JS-until-play video player, TanStack Start SSR/JSON-LD loader, Web Component, and engagement telemetry for moreflow hosted videos.",
   "license": "MIT",
   "repository": {

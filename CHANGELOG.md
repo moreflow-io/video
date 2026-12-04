@@ -4,6 +4,11 @@ All notable changes to `@moreflow/video` are documented in this file.
 
 ## Unreleased
 
+## 0.1.1
+
+- Export `sanitizeAccentColor` and `isSafeHttpUrl` to restrict accent colors to strict CSS hex and end-CTA URLs to `http:`/`https:`, and replace `innerHTML` in `<moreflow-video>` with safe DOM construction.
+- Fix React player re-attachment, `crossOrigin` caption loading, attach/destroy race, single-counted `embed_loaded` telemetry, viewport impression reporting, and keyboard accessibility.
+
 ## 0.1.0
 
 - Initial release of `@moreflow/video`:

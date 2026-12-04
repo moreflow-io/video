@@ -2,6 +2,8 @@ import type { FetchLike, HostedVideoPlayerConfig, PublicVideoManifest, ResolvedV
 export declare const DEFAULT_MEDIA_BASE_URL = "https://media.moreflow.io";
 export declare const DEFAULT_ACCENT_COLOR = "#2563eb";
 export declare const DEFAULT_ASPECT_RATIO = "16 / 9";
+export declare function sanitizeAccentColor(color?: string | null): string;
+export declare function isSafeHttpUrl(url?: string | null): url is string;
 export declare function normalizeMediaBaseUrl(mediaBaseUrl?: string): string;
 export declare function buildVideoManifestUrl(videoId: string, mediaBaseUrl?: string): string;
 export type LoadVideoManifestOptions = {

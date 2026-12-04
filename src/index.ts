@@ -3,12 +3,14 @@ export {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_ASPECT_RATIO,
   DEFAULT_MEDIA_BASE_URL,
+  isSafeHttpUrl,
   loadVideoManifest,
   type LoadVideoManifestOptions,
   loadVideoTranscript,
   normalizeMediaBaseUrl,
   parseAspectRatioCss,
-  resolvePlayerConfig
+  resolvePlayerConfig,
+  sanitizeAccentColor
 } from './manifest';
 
 export { buildStoryboardVttCueStyle } from './storyboard-style';

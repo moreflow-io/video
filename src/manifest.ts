@@ -11,6 +11,26 @@ export const DEFAULT_MEDIA_BASE_URL = 'https://media.moreflow.io';
 export const DEFAULT_ACCENT_COLOR = '#2563eb';
 export const DEFAULT_ASPECT_RATIO = '16 / 9';
 
+const CSS_HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/u;
+
+export function sanitizeAccentColor(color?: string | null): string {
+  if (typeof color !== 'string') return DEFAULT_ACCENT_COLOR;
+  const trimmed = color.trim();
+  return CSS_HEX_COLOR_PATTERN.test(trimmed) ? trimmed : DEFAULT_ACCENT_COLOR;
+}
+
+export function isSafeHttpUrl(url?: string | null): url is string {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 const DEFAULT_CONTROL_TOGGLES: ResolvedVideoControlToggles = {
   play: true,
   volume: true,
@@ -110,7 +130,7 @@ export function resolvePlayerConfig(
       : (manifestConfig?.endCta ?? null);
 
   return {
-    accentColor: overrideConfig?.accentColor ?? manifestConfig?.accentColor ?? DEFAULT_ACCENT_COLOR,
+    accentColor: sanitizeAccentColor(overrideConfig?.accentColor ?? manifestConfig?.accentColor),
     playButtonStyle: overrideConfig?.playButtonStyle ?? manifestConfig?.playButtonStyle ?? 'circle',
     posterMode,
     heroUnmuteMode,
