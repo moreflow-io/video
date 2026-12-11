@@ -81,4 +81,48 @@ describe('tanstack-start loadMoreflowVideo', () => {
     expect(result.transcript).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('threads the abort signal to the manifest and transcript requests', async () => {
+    const abort = new AbortController();
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      signals.push(init?.signal);
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifest), { status: 200 });
+      abort.abort();
+      throw new DOMException('Aborted', 'AbortError');
+    });
+
+    await expect(loadMoreflowVideo({ videoId: 'pub_ssr_1', fetch: fetchMock, signal: abort.signal })).rejects.toThrow('Aborted');
+    expect(signals).toEqual([abort.signal, abort.signal]);
+  });
+
+  it('omits the poster preload link when the manifest poster URL is unsafe', async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.endsWith('/manifest.json')
+        ? new Response(JSON.stringify({ ...manifest, posterUrl: 'javascript:alert(1)', transcriptUrl: null }), { status: 200 })
+        : new Response('Not found', { status: 404 })
+    );
+
+    const result = await loadMoreflowVideo({ videoId: 'pub_ssr_1', fetch: fetchMock });
+    expect(result.preloadLinks).toEqual([]);
+  });
+
+  it('forwards posterFetchPriority onto the poster preload link when requested', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(manifest), { status: 200 }));
+    const result = await loadMoreflowVideo({
+      videoId: 'pub_ssr_1',
+      includeTranscript: false,
+      posterFetchPriority: 'high',
+      fetch: fetchMock
+    });
+    expect(result.preloadLinks).toEqual([
+      {
+        rel: 'preload',
+        as: 'image',
+        href: 'https://media.moreflow.io/v/pub_ssr_1/1/poster.webp',
+        type: 'image/webp',
+        fetchPriority: 'high'
+      }
+    ]);
+  });
 });

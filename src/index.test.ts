@@ -122,7 +122,7 @@ describe('manifest, config, and JSON-LD', () => {
     const loaded = await loadVideoManifest({ videoId: 'pub_abc123', fetch: fetchMock });
     expect(loaded.publicKey).toBe('pub_abc123');
 
-    const transcript = await loadVideoTranscript(loaded.transcriptUrl!, fetchMock);
+    const transcript = await loadVideoTranscript(loaded.transcriptUrl!, { fetch: fetchMock });
     expect(transcript.fullText).toBe('Hello world');
     expect(transcript.segments).toHaveLength(1);
   });

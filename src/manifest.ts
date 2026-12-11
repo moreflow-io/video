@@ -38,7 +38,8 @@ const DEFAULT_CONTROL_TOGGLES: ResolvedVideoControlToggles = {
   quality: true,
   captions: true,
   chapters: true,
-  pip: true,
+  // Sales videos keep the chrome focused: PiP is opt-in.
+  pip: false,
   fullscreen: true
 };
 
@@ -49,13 +50,32 @@ export function normalizeMediaBaseUrl(mediaBaseUrl?: string): string {
 
 export function buildVideoManifestUrl(videoId: string, mediaBaseUrl?: string): string {
   const base = normalizeMediaBaseUrl(mediaBaseUrl);
-  return `${base}/v/${encodeURIComponent(videoId)}/manifest.json`;
+  const url = `${base}/v/${encodeURIComponent(videoId)}/manifest.json`;
+  // The base is caller-supplied (embed attribute, prop), so refuse a non-http(s) scheme before any fetch.
+  if (!isSafeHttpUrl(url)) {
+    throw new Error('A moreflow video mediaBaseUrl must be an absolute http(s) URL.');
+  }
+  return url;
+}
+
+/** Optional asset URLs land in `src`/`href` attributes, so a non-http(s) value is dropped instead of rendered. */
+function sanitizeManifestAssetUrls(manifest: PublicVideoManifest): PublicVideoManifest {
+  const safe = (url: string) => (isSafeHttpUrl(url) ? url : '');
+  return {
+    ...manifest,
+    posterUrl: safe(manifest.posterUrl),
+    previewUrl: safe(manifest.previewUrl),
+    storyboardUrl: safe(manifest.storyboardUrl),
+    storyboardVttUrl: safe(manifest.storyboardVttUrl),
+    transcriptUrl: isSafeHttpUrl(manifest.transcriptUrl) ? manifest.transcriptUrl : null
+  };
 }
 
 export type LoadVideoManifestOptions = {
   videoId: string;
   mediaBaseUrl?: string | undefined;
   fetch?: FetchLike | undefined;
+  signal?: AbortSignal | undefined;
 };
 
 export async function loadVideoManifest(options: LoadVideoManifestOptions): Promise<PublicVideoManifest> {
@@ -65,27 +85,38 @@ export async function loadVideoManifest(options: LoadVideoManifestOptions): Prom
   }
   const url = buildVideoManifestUrl(options.videoId, options.mediaBaseUrl);
   const response = await fetchImpl(url, {
-    headers: { accept: 'application/json' }
+    headers: { accept: 'application/json' },
+    ...(options.signal ? { signal: options.signal } : {})
   });
   if (!response.ok) {
     throw new Error(`Failed to load moreflow video manifest (${response.status}) from ${url}.`);
   }
   const data = (await response.json()) as PublicVideoManifest;
-  if (!data || data.version !== 1 || typeof data.hlsUrl !== 'string') {
+  if (!data || data.version !== 1 || !isSafeHttpUrl(data.hlsUrl)) {
     throw new Error(`Invalid moreflow video manifest returned from ${url}.`);
   }
-  return data;
+  return sanitizeManifestAssetUrls(data);
 }
+
+export type LoadVideoTranscriptOptions = {
+  fetch?: FetchLike | undefined;
+  signal?: AbortSignal | undefined;
+};
 
 export async function loadVideoTranscript(
   transcriptUrl: string,
-  fetchImpl: FetchLike = globalThis.fetch
+  options: LoadVideoTranscriptOptions = {}
 ): Promise<VideoTranscriptDocument> {
+  if (!isSafeHttpUrl(transcriptUrl)) {
+    throw new Error('A moreflow video transcript URL must be an absolute http(s) URL.');
+  }
+  const fetchImpl = options.fetch ?? globalThis.fetch;
   if (typeof fetchImpl !== 'function') {
     throw new Error('fetch is required to load a moreflow video transcript.');
   }
   const response = await fetchImpl(transcriptUrl, {
-    headers: { accept: 'application/json' }
+    headers: { accept: 'application/json' },
+    ...(options.signal ? { signal: options.signal } : {})
   });
   if (!response.ok) {
     throw new Error(`Failed to load moreflow video transcript (${response.status}) from ${transcriptUrl}.`);
@@ -142,7 +173,6 @@ export function resolvePlayerConfig(
     showTitle: overrideConfig?.showTitle ?? manifestConfig?.showTitle ?? false,
     showChapters: overrideConfig?.showChapters ?? manifestConfig?.showChapters ?? true,
     showTranscript: overrideConfig?.showTranscript ?? manifestConfig?.showTranscript ?? false,
-    allowDownload: overrideConfig?.allowDownload ?? manifestConfig?.allowDownload ?? false,
     endCta
   };
 }

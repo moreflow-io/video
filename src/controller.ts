@@ -1,52 +1,19 @@
 import { createVideoTelemetryController, type MoreflowAnalyticsTrackFn, type VideoTelemetryController } from './telemetry';
+import { subscribeFullscreenChange, toggleFullscreenWithFallback } from './fullscreen';
+import {
+  attachHlsRecovery,
+  canPlayNativeHls,
+  type HlsInstanceLike,
+  loadHlsConstructor,
+  prefersNativeHls,
+  selectHlsEngine
+} from './hls-engine';
 import type { MoreflowVideoCallbacks, PublicVideoManifest, VideoQualityLevel } from './types';
 
-type HlsLevelLike = {
-  height?: number;
-  width?: number;
-  bitrate?: number;
-};
+export { canPlayNativeHls, loadHlsConstructor };
 
-type HlsInstanceLike = {
-  levels?: HlsLevelLike[];
-  currentLevel: number;
-  loadSource: (url: string) => void;
-  attachMedia: (media: HTMLVideoElement) => void;
-  on: (event: string, listener: (...args: unknown[]) => void) => void;
-  destroy: () => void;
-};
-
-type HlsConstructorLike = {
-  new (config?: Record<string, unknown>): HlsInstanceLike;
-  isSupported: () => boolean;
-  Events: {
-    MANIFEST_PARSED: string;
-    LEVEL_SWITCHED: string;
-    ERROR: string;
-  };
-};
-
-let hlsModulePromise: Promise<HlsConstructorLike | null> | null = null;
-
-export function loadHlsConstructor(): Promise<HlsConstructorLike | null> {
-  if (!hlsModulePromise) {
-    hlsModulePromise = import('hls.js')
-      .then((mod) => {
-        const ctor = (mod as unknown as { default?: HlsConstructorLike }).default ?? (mod as unknown as HlsConstructorLike);
-        return ctor && typeof ctor.isSupported === 'function' ? ctor : null;
-      })
-      .catch(() => null);
-  }
-  return hlsModulePromise;
-}
-
-export function canPlayNativeHls(video?: Pick<HTMLVideoElement, 'canPlayType'> | null): boolean {
-  if (!video || typeof video.canPlayType !== 'function') return false;
-  return (
-    video.canPlayType('application/vnd.apple.mpegurl') !== '' ||
-    video.canPlayType('application/x-mpegURL') !== ''
-  );
-}
+/** Set when playback failed and could not be recovered automatically; cleared by `retry()`. */
+export type MoreflowVideoPlaybackError = 'playback_failed';
 
 export type MoreflowVideoControllerState = {
   attached: boolean;
@@ -55,11 +22,16 @@ export type MoreflowVideoControllerState = {
   volume: number;
   currentTime: number;
   duration: number;
+  /** End (seconds) of the buffered range containing the playhead, or the furthest buffered end. */
+  bufferedEnd: number;
   playbackRate: number;
   qualityLevels: VideoQualityLevel[];
   currentQualityLevel: number;
   activeCaptionLanguage: string | null;
   heroMutedPreview: boolean;
+  buffering: boolean;
+  fullscreen: boolean;
+  error: MoreflowVideoPlaybackError | null;
 };
 
 export type MoreflowVideoControllerOptions = {
@@ -96,8 +68,30 @@ export type MoreflowVideoController = {
   restartUnmuted: () => Promise<void>;
   togglePip: () => Promise<void>;
   toggleFullscreen: (container?: HTMLElement | null) => Promise<void>;
+  /** Tears down the current engine and reloads the source from the last known position. */
+  retry: () => Promise<void>;
   destroy: () => void;
 };
+
+/** The caption shown automatically during a muted preview: the manifest's default track, else the first one. */
+export function pickDefaultCaption(manifest: PublicVideoManifest): PublicVideoManifest['captions'][number] | null {
+  const captions = manifest.captions ?? [];
+  return captions.find((caption) => caption.isDefault) ?? captions[0] ?? null;
+}
+
+/** End of the buffered range containing the playhead; falls back to the furthest buffered end. */
+export function readBufferedEnd(video: Pick<HTMLVideoElement, 'buffered' | 'currentTime'>): number {
+  const ranges = video.buffered;
+  if (!ranges || ranges.length === 0) return 0;
+  let furthest = 0;
+  for (let i = 0; i < ranges.length; i += 1) {
+    const start = ranges.start(i);
+    const end = ranges.end(i);
+    if (video.currentTime >= start && video.currentTime <= end) return end;
+    furthest = Math.max(furthest, end);
+  }
+  return furthest;
+}
 
 export function createMoreflowVideoController(options: MoreflowVideoControllerOptions): MoreflowVideoController {
   const telemetry = createVideoTelemetryController({
@@ -120,6 +114,10 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     ((options.maxSeekSeconds !== undefined && options.maxSeekSeconds !== null) ||
       options.getMaxSeekSeconds !== undefined);
   let initialSeekApplied = false;
+  // Hero/muted autoplay shows captions automatically; the viewer's own choice (if any) wins on unmute.
+  let autoCaptionsActive = false;
+  let captionPreference: string | null = null;
+  let userChoseCaptionsDuringPreview = false;
 
   const resolveMaxSeek = (): number | null => {
     if (!clampEnabled) return null;
@@ -146,11 +144,15 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     volume: 1,
     currentTime: 0,
     duration: options.manifest.durationSeconds ?? 0,
+    bufferedEnd: 0,
     playbackRate: 1,
     qualityLevels: [],
     currentQualityLevel: -1,
     activeCaptionLanguage: null,
-    heroMutedPreview: Boolean(options.heroUnmuteMode)
+    heroMutedPreview: Boolean(options.heroUnmuteMode),
+    buffering: false,
+    fullscreen: false,
+    error: null
   };
 
   const notify = (): void => {
@@ -160,13 +162,37 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
   const preloadHls = async (): Promise<void> => {
     if (typeof document === 'undefined') return;
     const probe = videoEl ?? document.createElement('video');
-    if (canPlayNativeHls(probe)) return;
+    if (prefersNativeHls(probe)) return;
     await loadHlsConstructor();
   };
 
   const detachVideoListeners = (): void => {
     cleanupListeners?.();
     cleanupListeners = null;
+  };
+
+  const failPlayback = (): void => {
+    if (state.error) return;
+    state.error = 'playback_failed';
+    state.playing = false;
+    state.buffering = false;
+    hlsInstance?.destroy();
+    hlsInstance = null;
+    options.callbacks?.onError?.();
+    notify();
+  };
+
+  const updateBufferedEnd = (video: HTMLVideoElement): boolean => {
+    const next = readBufferedEnd(video);
+    if (next === state.bufferedEnd) return false;
+    state.bufferedEnd = next;
+    return true;
+  };
+
+  const setBuffering = (buffering: boolean): void => {
+    if (state.buffering === buffering) return;
+    state.buffering = buffering;
+    notify();
   };
 
   const attach = async (video: HTMLVideoElement): Promise<void> => {
@@ -178,6 +204,9 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     hlsInstance = null;
     videoEl = video;
     state.attached = true;
+    state.error = null;
+    state.buffering = false;
+    state.bufferedEnd = 0;
 
     const onPlay = (): void => {
       state.playing = true;
@@ -196,6 +225,7 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
       const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : state.duration;
       state.currentTime = video.currentTime;
       state.duration = dur;
+      updateBufferedEnd(video);
       lastKnownTime = video.currentTime;
       telemetry.recordProgress(video.currentTime, dur, !video.paused);
       options.callbacks?.onTimeUpdate?.(video.currentTime, dur);
@@ -206,6 +236,7 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
       telemetry.recordSeek(lastKnownTime, video.currentTime, dur);
       lastKnownTime = video.currentTime;
       state.currentTime = video.currentTime;
+      updateBufferedEnd(video);
       notify();
     };
     const onSeeking = (): void => {
@@ -224,8 +255,12 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
       notify();
     };
     const onError = (): void => {
-      options.callbacks?.onError?.();
+      // hls.js owns error handling (and recovery) while it is attached.
+      if (hlsInstance) return;
+      failPlayback();
     };
+    const onWaiting = (): void => setBuffering(true);
+    const onReady = (): void => setBuffering(false);
     const applyInitialTime = (): void => {
       if (initialSeekApplied) return;
       const init = options.initialTimeSeconds;
@@ -245,8 +280,12 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
       if (Number.isFinite(video.duration) && video.duration > 0) {
         state.duration = video.duration;
       }
+      updateBufferedEnd(video);
       applyInitialTime();
       notify();
+    };
+    const onProgress = (): void => {
+      if (updateBufferedEnd(video)) notify();
     };
     const onVolumeChange = (): void => {
       state.muted = video.muted;
@@ -263,8 +302,20 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     video.addEventListener('error', onError);
     video.addEventListener('loadedmetadata', onLoadedMetadata);
     video.addEventListener('volumechange', onVolumeChange);
+    video.addEventListener('progress', onProgress);
+    const bufferingEvents = ['waiting', 'stalled'] as const;
+    const readyEvents = ['playing', 'canplay', 'seeked', 'pause', 'ended'] as const;
+    for (const name of bufferingEvents) video.addEventListener(name, onWaiting);
+    for (const name of readyEvents) video.addEventListener(name, onReady);
+    const unsubscribeFullscreen = subscribeFullscreenChange(video, (active) => {
+      state.fullscreen = active;
+      notify();
+    });
 
     cleanupListeners = () => {
+      for (const name of bufferingEvents) video.removeEventListener(name, onWaiting);
+      for (const name of readyEvents) video.removeEventListener(name, onReady);
+      unsubscribeFullscreen();
       video.removeEventListener('play', onPlay);
       video.removeEventListener('pause', onPause);
       video.removeEventListener('timeupdate', onTimeUpdate);
@@ -274,19 +325,16 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
       video.removeEventListener('error', onError);
       video.removeEventListener('loadedmetadata', onLoadedMetadata);
       video.removeEventListener('volumechange', onVolumeChange);
+      video.removeEventListener('progress', onProgress);
     };
 
     if (video.readyState >= 1) {
       applyInitialTime();
     }
+    enableMutedPreviewCaptions();
 
-    if (canPlayNativeHls(video)) {
-      video.src = options.manifest.hlsUrl;
-      notify();
-      return;
-    }
-
-    const HlsCtor = await loadHlsConstructor();
+    const nativePreferred = prefersNativeHls(video);
+    const HlsCtor = nativePreferred ? null : await loadHlsConstructor();
     if (destroyed || seq !== attachSeq) {
       if (destroyed) {
         detachVideoListeners();
@@ -295,7 +343,7 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
       }
       return;
     }
-    if (HlsCtor && HlsCtor.isSupported()) {
+    if (HlsCtor && selectHlsEngine(video, HlsCtor) === 'hls.js') {
       const hls = new HlsCtor({ enableWorker: true });
       hlsInstance = hls;
       hls.loadSource(options.manifest.hlsUrl);
@@ -316,22 +364,32 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
         state.currentQualityLevel = hls.currentLevel;
         notify();
       });
-      hls.on(HlsCtor.Events.ERROR, (_event: unknown, data: unknown) => {
-        if (data && typeof data === 'object' && (data as { fatal?: boolean }).fatal) {
-          options.callbacks?.onError?.();
-        }
+      attachHlsRecovery(hls, HlsCtor, () => {
+        if (hlsInstance === hls) failPlayback();
       });
       notify();
       return;
     }
 
+    // Native HLS (Apple Safari, or no MSE); browsers with neither still get the URL so the media error surfaces.
     video.src = options.manifest.hlsUrl;
     notify();
   };
 
+  /** Starts playback; a rejected play() (autoplay policy, Low Power Mode, power saving) never wedges state. */
+  const safePlay = async (video: HTMLVideoElement): Promise<void> => {
+    try {
+      await video.play();
+    } catch {
+      state.playing = !video.paused;
+      state.buffering = false;
+      notify();
+    }
+  };
+
   const play = async (): Promise<void> => {
-    if (!videoEl) return;
-    await videoEl.play();
+    if (!videoEl || state.error) return;
+    await safePlay(videoEl);
   };
 
   const pause = (): void => {
@@ -341,7 +399,7 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
   const togglePlay = async (): Promise<void> => {
     if (!videoEl) return;
     if (videoEl.paused) {
-      await videoEl.play();
+      await play();
     } else {
       videoEl.pause();
     }
@@ -402,7 +460,7 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     notify();
   };
 
-  const setCaptionLanguage = (language: string | null): void => {
+  const applyCaptionLanguage = (language: string | null): void => {
     state.activeCaptionLanguage = language;
     if (videoEl && videoEl.textTracks) {
       for (let i = 0; i < videoEl.textTracks.length; i += 1) {
@@ -414,15 +472,38 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     notify();
   };
 
+  const setCaptionLanguage = (language: string | null): void => {
+    if (autoCaptionsActive) {
+      userChoseCaptionsDuringPreview = true;
+      autoCaptionsActive = false;
+    }
+    captionPreference = language;
+    applyCaptionLanguage(language);
+  };
+
+  function enableMutedPreviewCaptions(): void {
+    const muted = Boolean(options.mutedAutoplay || state.heroMutedPreview);
+    if (!muted || autoCaptionsActive || userChoseCaptionsDuringPreview || state.activeCaptionLanguage !== null) return;
+    const caption = pickDefaultCaption(options.manifest);
+    if (!caption) return;
+    captionPreference = state.activeCaptionLanguage;
+    autoCaptionsActive = true;
+    applyCaptionLanguage(caption.language);
+  }
+
   const restartUnmuted = async (): Promise<void> => {
     state.heroMutedPreview = false;
+    if (autoCaptionsActive) {
+      autoCaptionsActive = false;
+      applyCaptionLanguage(captionPreference);
+    }
     telemetry.resetView();
     if (videoEl) {
       videoEl.currentTime = 0;
       videoEl.muted = false;
       state.muted = false;
       state.currentTime = 0;
-      await videoEl.play();
+      await safePlay(videoEl);
     }
     notify();
   };
@@ -438,13 +519,24 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
 
   const toggleFullscreen = async (container?: HTMLElement | null): Promise<void> => {
     if (typeof document === 'undefined') return;
-    const target = container ?? videoEl;
-    if (!target) return;
-    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-      await document.exitFullscreen();
-    } else if (typeof target.requestFullscreen === 'function') {
-      await target.requestFullscreen();
-    }
+    if (!container && !videoEl) return;
+    await toggleFullscreenWithFallback(container ?? null, videoEl);
+  };
+
+  const retry = async (): Promise<void> => {
+    const video = videoEl;
+    if (!video || destroyed) return;
+    const resumeAt = lastKnownTime;
+    state.error = null;
+    state.attached = false;
+    hlsInstance?.destroy();
+    hlsInstance = null;
+    video.removeAttribute('src');
+    if (typeof video.load === 'function') video.load();
+    await attach(video);
+    if (destroyed || videoEl !== video) return;
+    if (resumeAt > 0) seek(resumeAt);
+    await play();
   };
 
   const destroy = (): void => {
@@ -479,6 +571,7 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     restartUnmuted,
     togglePip,
     toggleFullscreen,
+    retry,
     destroy
   };
 }

@@ -10,8 +10,13 @@ export type LoadVideoManifestOptions = {
     videoId: string;
     mediaBaseUrl?: string | undefined;
     fetch?: FetchLike | undefined;
+    signal?: AbortSignal | undefined;
 };
 export declare function loadVideoManifest(options: LoadVideoManifestOptions): Promise<PublicVideoManifest>;
-export declare function loadVideoTranscript(transcriptUrl: string, fetchImpl?: FetchLike): Promise<VideoTranscriptDocument>;
+export type LoadVideoTranscriptOptions = {
+    fetch?: FetchLike | undefined;
+    signal?: AbortSignal | undefined;
+};
+export declare function loadVideoTranscript(transcriptUrl: string, options?: LoadVideoTranscriptOptions): Promise<VideoTranscriptDocument>;
 export declare function resolvePlayerConfig(manifestConfig?: HostedVideoPlayerConfig | null, overrideConfig?: HostedVideoPlayerConfig | null): ResolvedVideoPlayerConfig;
 export declare function parseAspectRatioCss(aspectRatio?: string | null): string;

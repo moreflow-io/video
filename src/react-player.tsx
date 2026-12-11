@@ -1,417 +1,33 @@
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  createMoreflowVideoController,
-  type MoreflowVideoController,
-  type MoreflowVideoControllerState
-} from './controller';
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { CAPTION_STYLE_CSS } from './caption-style';
+import { type MoreflowVideoLabels, type MoreflowVideoLocale, resolveVideoLabels } from './i18n';
 import { buildVideoObjectJsonLd } from './json-ld';
-import { isSafeHttpUrl, loadVideoManifest, loadVideoTranscript, parseAspectRatioCss, resolvePlayerConfig } from './manifest';
+import { isSafeHttpUrl, parseAspectRatioCss } from './manifest';
 import { MoreflowVideoControls } from './react-controls';
+import { MoreflowVideoCtaOverlay } from './react-cta-overlay';
+import { HeroUnmutePrompt, VideoTitleBar } from './react-hero-chrome';
+import { BufferingIndicator, PlaybackErrorOverlay } from './react-overlays';
 import { MoreflowVideoTranscript } from './react-transcript';
-import { parseStoryboardVtt } from './storyboard';
 import type { MoreflowAnalyticsTrackFn } from './telemetry';
 import type {
   FetchLike,
   HostedVideoPlayerConfig,
   MoreflowVideoCallbacks,
+  MoreflowVideoPosterFetchPriority,
   PublicVideoManifest,
   ResolvedVideoPlayerConfig,
-  StoryboardCue,
   VideoObjectJsonLd,
   VideoTranscriptDocument
 } from './types';
+import { useControlsVisibility } from './use-controls-visibility';
+import { useMoreflowVideo } from './use-moreflow-video';
 
-function shouldSkipAnimatedPreview(): boolean {
-  if (typeof window === 'undefined') return true;
-  if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    return true;
-  }
-  const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
-  return Boolean(conn?.saveData);
-}
+export { type UseMoreflowVideoOptions, type UseMoreflowVideoResult, useMoreflowVideo } from './use-moreflow-video';
 
 function playButtonRadius(style: ResolvedVideoPlayerConfig['playButtonStyle']): string {
   if (style === 'rounded') return '12px';
   if (style === 'minimal') return '4px';
   return '9999px';
-}
-
-export type UseMoreflowVideoOptions = {
-  videoId?: string | undefined;
-  manifest?: PublicVideoManifest | null | undefined;
-  hlsUrl?: string | undefined;
-  signedHlsUrl?: string | undefined;
-  posterUrl?: string | undefined;
-  title?: string | undefined;
-  durationSeconds?: number | null | undefined;
-  mediaBaseUrl?: string | undefined;
-  playerConfig?: HostedVideoPlayerConfig | null | undefined;
-  transcript?: VideoTranscriptDocument | null | undefined;
-  showTranscript?: boolean | undefined;
-  initialTimeSeconds?: number | undefined;
-  maxSeekSeconds?: number | null | undefined;
-  seekClampEnabled?: boolean | undefined;
-  track?: MoreflowAnalyticsTrackFn | undefined;
-  beaconUrl?: string | undefined;
-  fetch?: FetchLike | undefined;
-  callbacks?: MoreflowVideoCallbacks | undefined;
-};
-
-export type UseMoreflowVideoResult = {
-  manifest: PublicVideoManifest | null;
-  transcript: VideoTranscriptDocument | null;
-  config: ResolvedVideoPlayerConfig;
-  storyboardCues: StoryboardCue[];
-  state: MoreflowVideoControllerState;
-  activated: boolean;
-  ended: boolean;
-  inViewport: boolean;
-  showAnimatedPreview: boolean;
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  videoRef: React.RefObject<HTMLVideoElement | null>;
-  activate: () => Promise<void>;
-  preloadHls: () => Promise<void>;
-  togglePlay: () => Promise<void>;
-  seek: (seconds: number) => void;
-  seekAndPlay: (seconds: number) => Promise<void>;
-  setVolume: (volume: number) => void;
-  toggleMute: () => void;
-  setPlaybackRate: (rate: number) => void;
-  setQualityLevel: (levelIndex: number) => void;
-  setCaptionLanguage: (language: string | null) => void;
-  restartUnmuted: () => Promise<void>;
-  togglePip: () => Promise<void>;
-  toggleFullscreen: () => Promise<void>;
-  recordCtaClick: (ctaId: string) => void;
-};
-
-const INITIAL_STATE: MoreflowVideoControllerState = {
-  attached: false,
-  playing: false,
-  muted: false,
-  volume: 1,
-  currentTime: 0,
-  duration: 0,
-  playbackRate: 1,
-  qualityLevels: [],
-  currentQualityLevel: -1,
-  activeCaptionLanguage: null,
-  heroMutedPreview: false
-};
-
-export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowVideoResult {
-  const [fetchedManifest, setFetchedManifest] = useState<PublicVideoManifest | null>(null);
-  const directHlsUrl = options.signedHlsUrl ?? options.hlsUrl;
-  const synthesizedManifest = useMemo<PublicVideoManifest | null>(() => {
-    if (options.manifest || !directHlsUrl) return null;
-    return {
-      version: 1,
-      publicKey: options.videoId ?? 'direct',
-      revision: 1,
-      title: options.title ?? null,
-      durationSeconds: options.durationSeconds ?? null,
-      aspectRatio: null,
-      hlsUrl: directHlsUrl,
-      posterUrl: options.posterUrl ?? '',
-      previewUrl: '',
-      storyboardUrl: '',
-      storyboardVttUrl: '',
-      playerConfig: null,
-      chapters: [],
-      captions: [],
-      transcriptUrl: null,
-      updatedAt: ''
-    };
-  }, [
-    options.manifest,
-    directHlsUrl,
-    options.videoId,
-    options.title,
-    options.durationSeconds,
-    options.posterUrl
-  ]);
-  const manifest = options.manifest ?? synthesizedManifest ?? fetchedManifest;
-
-  const [fetchedTranscript, setFetchedTranscript] = useState<VideoTranscriptDocument | null>(null);
-  const transcript = options.transcript ?? fetchedTranscript;
-
-  const config = useMemo(
-    () => resolvePlayerConfig(manifest?.playerConfig, options.playerConfig),
-    [manifest?.playerConfig, options.playerConfig]
-  );
-
-  const [state, setState] = useState<MoreflowVideoControllerState>(() => ({
-    ...INITIAL_STATE,
-    duration: manifest?.durationSeconds ?? 0,
-    muted: config.muted,
-    heroMutedPreview: config.heroUnmuteMode
-  }));
-  const [activated, setActivated] = useState(false);
-  const [ended, setEnded] = useState(false);
-  const [inViewport, setInViewport] = useState(false);
-  const [showAnimatedPreview, setShowAnimatedPreview] = useState(false);
-  const [storyboardCues, setStoryboardCues] = useState<StoryboardCue[]>([]);
-  const [controllerVersion, setControllerVersion] = useState(0);
-
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const controllerRef = useRef<MoreflowVideoController | null>(null);
-  const pendingSeekSecondsRef = useRef<number | null>(null);
-  const pendingRestartUnmutedRef = useRef(false);
-  const inViewportRef = useRef(false);
-  const manifestRef = useRef(manifest);
-  manifestRef.current = manifest;
-  const configRef = useRef(config);
-  configRef.current = config;
-  const trackRef = useRef(options.track);
-  trackRef.current = options.track;
-  const hasTrack = Boolean(options.track);
-  const callbacksRef = useRef(options.callbacks);
-  callbacksRef.current = options.callbacks;
-  const maxSeekRef = useRef<number | null | undefined>(options.maxSeekSeconds);
-  maxSeekRef.current = options.maxSeekSeconds;
-
-  useEffect(() => {
-    if (options.manifest || directHlsUrl || !options.videoId) return;
-    let cancelled = false;
-    void loadVideoManifest({
-      videoId: options.videoId,
-      mediaBaseUrl: options.mediaBaseUrl,
-      fetch: options.fetch
-    })
-      .then((loaded) => {
-        if (!cancelled) setFetchedManifest(loaded);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [options.manifest, directHlsUrl, options.videoId, options.mediaBaseUrl, options.fetch]);
-
-  useEffect(() => {
-    if (options.transcript || !manifest?.transcriptUrl || !(options.showTranscript ?? config.showTranscript)) {
-      return;
-    }
-    let cancelled = false;
-    void loadVideoTranscript(manifest.transcriptUrl, options.fetch)
-      .then((doc) => {
-        if (!cancelled) setFetchedTranscript(doc);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [options.transcript, manifest?.transcriptUrl, options.showTranscript, config.showTranscript, options.fetch]);
-
-  const mediaPublicKey = manifest?.publicKey;
-  const mediaHlsUrl = manifest?.hlsUrl;
-
-  useEffect(() => {
-    const currentManifest = manifestRef.current;
-    if (!currentManifest || !mediaHlsUrl) return;
-    const currentConfig = configRef.current;
-    controllerRef.current?.destroy();
-    const ctrl = createMoreflowVideoController({
-      manifest: currentManifest,
-      heroUnmuteMode: currentConfig.heroUnmuteMode,
-      mutedAutoplay: currentConfig.autoplay && currentConfig.muted,
-      initialTimeSeconds: options.initialTimeSeconds,
-      seekClampEnabled: options.seekClampEnabled,
-      getMaxSeekSeconds: () => maxSeekRef.current,
-      track: hasTrack ? (name, properties) => trackRef.current?.(name, properties) : undefined,
-      beaconUrl: options.beaconUrl,
-      callbacks: {
-        onPlay: () => {
-          setEnded(false);
-          callbacksRef.current?.onPlay?.();
-        },
-        onPause: () => callbacksRef.current?.onPause?.(),
-        onTimeUpdate: (t, d) => callbacksRef.current?.onTimeUpdate?.(t, d),
-        onMilestone: (m) => callbacksRef.current?.onMilestone?.(m),
-        onEnded: () => {
-          setEnded(true);
-          callbacksRef.current?.onEnded?.();
-        },
-        onError: () => callbacksRef.current?.onError?.(),
-        onCtaClick: (id) => callbacksRef.current?.onCtaClick?.(id),
-        onEvent: (ev) => callbacksRef.current?.onEvent?.(ev)
-      },
-      onStateChange: (next) => setState(next)
-    });
-    controllerRef.current = ctrl;
-    ctrl.telemetry.recordImpression(inViewportRef.current);
-    setState(ctrl.getState());
-    setControllerVersion((v) => v + 1);
-    return () => {
-      ctrl.destroy();
-      controllerRef.current = null;
-    };
-  }, [mediaPublicKey, mediaHlsUrl, hasTrack, options.beaconUrl, options.initialTimeSeconds]);
-
-  useEffect(() => {
-    controllerRef.current?.setSeekClampEnabled(
-      options.seekClampEnabled ?? (options.maxSeekSeconds !== undefined && options.maxSeekSeconds !== null)
-    );
-    controllerRef.current?.setMaxSeekSeconds(options.maxSeekSeconds ?? null);
-  }, [options.seekClampEnabled, options.maxSeekSeconds]);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          inViewportRef.current = entry.isIntersecting;
-          setInViewport(entry.isIntersecting);
-          if (entry.isIntersecting) {
-            controllerRef.current?.telemetry.recordImpression(true);
-            if ((config.posterMode === 'animated' || config.posterMode === 'hero') && !shouldSkipAnimatedPreview()) {
-              setShowAnimatedPreview(true);
-            }
-          }
-        }
-      },
-      { threshold: 0.2 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [config.posterMode]);
-
-  useEffect(() => {
-    if (!activated || !manifest?.storyboardVttUrl) return;
-    let cancelled = false;
-    const fetchImpl = options.fetch ?? globalThis.fetch;
-    if (typeof fetchImpl !== 'function') return;
-    void fetchImpl(manifest.storyboardVttUrl)
-      .then((res) => (res.ok ? res.text() : ''))
-      .then((text) => {
-        if (!cancelled && text) {
-          setStoryboardCues(parseStoryboardVtt(text, manifest.storyboardVttUrl || manifest.storyboardUrl));
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [activated, manifest?.storyboardVttUrl, manifest?.storyboardUrl, options.fetch]);
-
-  const preloadHls = useCallback(async () => {
-    await controllerRef.current?.preloadHls();
-  }, []);
-
-  const activate = useCallback(async () => {
-    setActivated(true);
-    setEnded(false);
-    const ctrl = controllerRef.current;
-    const video = videoRef.current;
-    if (ctrl && video) {
-      await ctrl.attach(video);
-      await ctrl.play().catch(() => undefined);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!activated || !videoRef.current || !controllerRef.current) return;
-    const ctrl = controllerRef.current;
-    if (ctrl.getState().attached) return;
-    let cancelled = false;
-    void ctrl.attach(videoRef.current).then(async () => {
-      if (cancelled) return;
-      if (pendingRestartUnmutedRef.current) {
-        pendingRestartUnmutedRef.current = false;
-        await ctrl.restartUnmuted().catch(() => undefined);
-        return;
-      }
-      if (pendingSeekSecondsRef.current !== null) {
-        const targetSeconds = pendingSeekSecondsRef.current;
-        pendingSeekSecondsRef.current = null;
-        ctrl.seek(targetSeconds);
-      }
-      await ctrl.play().catch(() => undefined);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activated, controllerVersion]);
-
-  const togglePlay = useCallback(async () => {
-    if (!activated) {
-      await activate();
-      return;
-    }
-    await controllerRef.current?.togglePlay();
-  }, [activated, activate]);
-
-  const seek = useCallback((seconds: number) => {
-    controllerRef.current?.seek(seconds);
-  }, []);
-
-  const seekAndPlay = useCallback(
-    async (seconds: number) => {
-      if (!activated) {
-        pendingSeekSecondsRef.current = seconds;
-        setActivated(true);
-        return;
-      }
-      controllerRef.current?.seek(seconds);
-      if (!controllerRef.current?.getState().playing) {
-        await controllerRef.current?.play().catch(() => undefined);
-      }
-    },
-    [activated]
-  );
-
-  const setVolume = useCallback((volume: number) => controllerRef.current?.setVolume(volume), []);
-  const toggleMute = useCallback(() => controllerRef.current?.toggleMute(), []);
-  const setPlaybackRate = useCallback((rate: number) => controllerRef.current?.setPlaybackRate(rate), []);
-  const setQualityLevel = useCallback((index: number) => controllerRef.current?.setQualityLevel(index), []);
-  const setCaptionLanguage = useCallback((lang: string | null) => controllerRef.current?.setCaptionLanguage(lang), []);
-  const restartUnmuted = useCallback(async () => {
-    if (!activated) {
-      pendingRestartUnmutedRef.current = true;
-      setActivated(true);
-      return;
-    }
-    await controllerRef.current?.restartUnmuted();
-  }, [activated]);
-  const togglePip = useCallback(async () => {
-    await controllerRef.current?.togglePip();
-  }, []);
-  const toggleFullscreen = useCallback(async () => {
-    await controllerRef.current?.toggleFullscreen(containerRef.current);
-  }, []);
-  const recordCtaClick = useCallback((ctaId: string) => {
-    controllerRef.current?.telemetry.recordCtaClick(ctaId);
-    callbacksRef.current?.onCtaClick?.(ctaId);
-  }, []);
-
-  return {
-    manifest,
-    transcript,
-    config,
-    storyboardCues,
-    state,
-    activated,
-    ended,
-    inViewport,
-    showAnimatedPreview,
-    containerRef,
-    videoRef,
-    activate,
-    preloadHls,
-    togglePlay,
-    seek,
-    seekAndPlay,
-    setVolume,
-    toggleMute,
-    setPlaybackRate,
-    setQualityLevel,
-    setCaptionLanguage,
-    restartUnmuted,
-    togglePip,
-    toggleFullscreen,
-    recordCtaClick
-  };
 }
 
 export type MoreflowVideoCtaSlotContext = {
@@ -435,11 +51,19 @@ export type MoreflowVideoProps = MoreflowVideoCallbacks & {
   initialTimeSeconds?: number | undefined;
   maxSeekSeconds?: number | null | undefined;
   seekClampEnabled?: boolean | undefined;
+  /** Resume where the viewer left off (localStorage); default `true`, `false` in hero unmute mode. */
+  rememberPosition?: boolean | undefined;
   jsonLd?: boolean | VideoObjectJsonLd | undefined;
   renderCta?: ((context: MoreflowVideoCtaSlotContext) => ReactNode) | undefined;
   track?: MoreflowAnalyticsTrackFn | undefined;
   beaconUrl?: string | undefined;
   fetch?: FetchLike | undefined;
+  /** Language of the player chrome (default `'en'`). */
+  locale?: MoreflowVideoLocale | undefined;
+  /** Overrides individual control strings and aria-labels. */
+  labels?: Partial<MoreflowVideoLabels> | undefined;
+  /** Fetch priority for the poster `<img>` (defaults to `'high'` when `posterMode` is `'hero'`). */
+  posterFetchPriority?: MoreflowVideoPosterFetchPriority | undefined;
   className?: string | undefined;
   style?: CSSProperties | undefined;
 };
@@ -460,6 +84,7 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
     initialTimeSeconds: props.initialTimeSeconds,
     maxSeekSeconds: props.maxSeekSeconds,
     seekClampEnabled: props.seekClampEnabled,
+    rememberPosition: props.rememberPosition,
     track: props.track,
     beaconUrl: props.beaconUrl,
     fetch: props.fetch,
@@ -476,6 +101,23 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
   });
 
   const { manifest, config, state, activated, ended } = player;
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const previewUrl = manifest?.previewUrl ?? '';
+  const [readyPreviewUrl, setReadyPreviewUrl] = useState<string | null>(null);
+  const previewReady = Boolean(previewUrl) && readyPreviewUrl === previewUrl;
+  useEffect(() => {
+    const previewEl = previewVideoRef.current;
+    if (!previewEl || !player.showAnimatedPreview || activated) return;
+    if (player.inViewport) {
+      void previewEl.play().catch(() => undefined);
+    } else {
+      previewEl.pause();
+    }
+  }, [player.inViewport, player.showAnimatedPreview, activated]);
+  const posterFetchPriority = props.posterFetchPriority ?? (config.posterMode === 'hero' ? 'high' : undefined);
+  const controlsVisibility = useControlsVisibility(state.playing);
+  const labels = useMemo(() => resolveVideoLabels(props.locale, props.labels), [props.locale, props.labels]);
+  const controlsShown = config.controls && controlsVisibility.controlsVisible;
   const cssAspectRatio = parseAspectRatioCss(props.aspectRatio ?? manifest?.aspectRatio);
   const showTranscriptPanel = props.showTranscript ?? config.showTranscript;
 
@@ -484,7 +126,24 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
   const isTimedCtaVisible = Boolean(
     endCta?.atSeconds !== null && endCta?.atSeconds !== undefined && state.currentTime >= endCta.atSeconds
   );
-  const showCtaOverlay = Boolean((safeEndCta || props.renderCta) && (ended || isTimedCtaVisible));
+  const [timedCtaDismissed, setTimedCtaDismissed] = useState(false);
+  const hasCta = Boolean(safeEndCta || props.renderCta);
+  const ctaMode: 'timed' | 'ended' | null = ended
+    ? 'ended'
+    : hasCta && isTimedCtaVisible && !timedCtaDismissed
+      ? 'timed'
+      : null;
+  // Rewinding before the CTA time re-arms the timed card.
+  const ctaAtSeconds = endCta?.atSeconds;
+  useEffect(() => {
+    if (typeof ctaAtSeconds === 'number' && state.currentTime < ctaAtSeconds) setTimedCtaDismissed(false);
+  }, [ctaAtSeconds, state.currentTime]);
+  const replay = () => {
+    setTimedCtaDismissed(false);
+    void player.replay();
+  };
+  const ctaId = endCta?.ctaId ?? 'end_cta';
+  const titleText = config.showTitle ? (manifest?.title?.trim() ?? '') : '';
 
   const resolvedJsonLd = useMemo(() => {
     if (props.jsonLd === false) return null;
@@ -545,10 +204,22 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
   } as CSSProperties;
 
   return (
-    <div ref={player.containerRef} className={props.className} style={accentStyle} onKeyDown={handleKeyDown} tabIndex={0}>
+    <div
+      ref={player.containerRef}
+      className={props.className}
+      style={accentStyle}
+      onKeyDown={(event) => {
+        controlsVisibility.revealControls();
+        handleKeyDown(event);
+      }}
+      tabIndex={0}
+      data-mf-video-root="true"
+    >
+      <style>{CAPTION_STYLE_CSS}</style>
       {resolvedJsonLd && (
         <script
           type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD script with '<' escaped to \u003c
           dangerouslySetInnerHTML={{ __html: JSON.stringify(resolvedJsonLd).replace(/</g, '\\u003c') }}
         />
       )}
@@ -560,34 +231,52 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
           aspectRatio: cssAspectRatio,
           backgroundColor: '#09090b',
           overflow: 'hidden',
-          borderRadius: 'var(--mf-video-radius, 8px)'
+          borderRadius: 'var(--mf-video-radius, 8px)',
+          cursor: activated && !controlsVisibility.controlsVisible ? 'none' : undefined
         }}
+        data-mf-video-captions-raised={activated && controlsShown ? 'true' : 'false'}
+        onPointerMove={controlsVisibility.onSurfacePointerMove}
       >
         {!activated ? (
           <>
-            {manifest?.posterUrl && (
+            {isSafeHttpUrl(manifest?.posterUrl) && (
               <img
                 src={manifest.posterUrl}
-                alt={manifest.title ?? 'Video thumbnail'}
+                alt={manifest.title ?? labels.videoThumbnail}
                 loading="eager"
                 decoding="async"
+                fetchPriority={posterFetchPriority}
                 style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />
             )}
-            {player.showAnimatedPreview && manifest?.previewUrl && (
+            {player.showAnimatedPreview && isSafeHttpUrl(manifest?.previewUrl) && (
               <video
+                ref={previewVideoRef}
                 data-mf-animated-preview="true"
                 src={manifest.previewUrl}
                 muted
                 loop
                 playsInline
+                webkit-playsinline=""
                 autoPlay
-                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                preload="auto"
+                onLoadedData={() => setReadyPreviewUrl(previewUrl)}
+                onPlaying={() => setReadyPreviewUrl(previewUrl)}
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  opacity: previewReady ? 1 : 0,
+                  transition: 'opacity 200ms ease-out',
+                  pointerEvents: 'none'
+                }}
               />
             )}
             <button
               type="button"
-              aria-label={`Play ${manifest?.title ?? 'video'}`}
+              aria-label={`${labels.play} ${manifest?.title ?? labels.video}`}
               onPointerEnter={() => void player.preloadHls()}
               onFocus={() => void player.preloadHls()}
               onClick={() => void player.activate()}
@@ -621,10 +310,13 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
               ref={player.videoRef}
               crossOrigin="anonymous"
               playsInline
+              webkit-playsinline=""
+              data-mf-video-main="true"
               muted={state.muted}
               loop={config.loop}
               style={{ width: '100%', height: '100%', display: 'block', background: '#000' }}
-              onClick={() => void player.togglePlay()}
+              onPointerDown={controlsVisibility.onSurfacePointerDown}
+              onClick={() => controlsVisibility.onSurfaceClick(() => void player.togglePlay())}
             >
               {manifest?.captions.map((caption) => (
                 <track
@@ -637,34 +329,25 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
               ))}
             </video>
 
+            {state.buffering && !state.error && <BufferingIndicator label={labels.buffering} />}
+            {state.error && <PlaybackErrorOverlay labels={labels} onRetry={() => void player.retry()} />}
+
             {state.heroMutedPreview && (
-              <button
-                type="button"
-                data-mf-hero-unmute="true"
-                onClick={() => void player.restartUnmuted()}
-                style={{
-                  position: 'absolute',
-                  top: '16px',
-                  left: '16px',
-                  padding: '8px 14px',
-                  borderRadius: '9999px',
-                  border: 'none',
-                  background: 'rgba(9, 9, 11, 0.85)',
-                  color: '#ffffff',
-                  cursor: 'pointer',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  zIndex: 4
-                }}
-              >
-                Click for sound
-              </button>
+              <HeroUnmutePrompt label={labels.clickForSound} onUnmute={() => void player.restartUnmuted()} />
+            )}
+
+            {titleText && !state.heroMutedPreview && (
+              <VideoTitleBar title={titleText} visible={controlsVisibility.controlsVisible || !state.playing} />
             )}
 
             {config.controls && (
               <MoreflowVideoControls
                 config={config}
+                labels={labels}
                 playing={state.playing}
+                ended={ended}
+                bufferedEnd={state.bufferedEnd}
+                fullscreen={state.fullscreen}
                 muted={state.muted}
                 volume={state.volume}
                 currentTime={state.currentTime}
@@ -690,49 +373,31 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
                 onCaptionChange={player.setCaptionLanguage}
                 onTogglePip={() => void player.togglePip()}
                 onToggleFullscreen={() => void player.toggleFullscreen()}
+                visible={controlsVisibility.controlsVisible}
+                onInteract={controlsVisibility.revealControls}
+                onPinChange={controlsVisibility.setPinned}
               />
             )}
           </>
         )}
 
-        {showCtaOverlay && (
-          <div
-            data-mf-video-cta-overlay="true"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background: 'rgba(9, 9, 11, 0.72)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '20px',
-              zIndex: 5
-            }}
-          >
-            {props.renderCta ? (
-              props.renderCta({
-                ctaId: endCta?.ctaId ?? 'end_cta',
-                recordCtaClick: (id) => player.recordCtaClick(id ?? endCta?.ctaId ?? 'end_cta')
-              })
-            ) : safeEndCta ? (
-              <a
-                href={safeEndCta.url.trim()}
-                target={safeEndCta.openInNewTab ? '_blank' : undefined}
-                rel={safeEndCta.openInNewTab ? 'noopener noreferrer' : undefined}
-                onClick={() => player.recordCtaClick(safeEndCta.ctaId ?? 'end_cta')}
-                style={{
-                  padding: '12px 20px',
-                  borderRadius: 'var(--mf-video-radius, 8px)',
-                  background: `var(--mf-video-accent, ${config.accentColor})`,
-                  color: '#ffffff',
-                  fontWeight: 600,
-                  textDecoration: 'none'
-                }}
-              >
-                {safeEndCta.label}
-              </a>
-            ) : null}
-          </div>
+        {!activated && titleText && <VideoTitleBar title={titleText} visible />}
+
+        {ctaMode && (
+          <MoreflowVideoCtaOverlay
+            mode={ctaMode}
+            labels={labels}
+            accentColor={config.accentColor}
+            cta={safeEndCta}
+            customContent={
+              props.renderCta
+                ? props.renderCta({ ctaId, recordCtaClick: (id) => player.recordCtaClick(id ?? ctaId) })
+                : undefined
+            }
+            onCtaClick={() => player.recordCtaClick(ctaId)}
+            onDismiss={() => setTimedCtaDismissed(true)}
+            onReplay={replay}
+          />
         )}
       </figure>
 
@@ -740,6 +405,7 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
         <MoreflowVideoTranscript
           transcript={player.transcript}
           currentTime={state.currentTime}
+          labels={labels}
           onSeekToSegment={(start) => void player.seekAndPlay(start)}
         />
       )}

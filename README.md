@@ -80,7 +80,7 @@ defineMoreflowVideoElement();
 
 ## Telemetry & CSS variable theming
 
-Telemetry automatically wires into `window.moreflow?.track` (from `@moreflow/analytics`) and emits:
+Telemetry automatically wires into `window.moreflowAnalytics.track` (from `@moreflow/analytics` or `/_mf/a.js`; events fired before the tracker loads are queued on `window.moreflowAnalytics.q`) and emits:
 
 - `video_impression` (`video_id`, `embed_loaded`, `in_viewport`)
 - `video_play` (`video_id`, `view_id`, `muted_autoplay`)

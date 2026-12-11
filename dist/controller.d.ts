@@ -1,29 +1,9 @@
 import { type MoreflowAnalyticsTrackFn, type VideoTelemetryController } from './telemetry';
+import { canPlayNativeHls, loadHlsConstructor } from './hls-engine';
 import type { MoreflowVideoCallbacks, PublicVideoManifest, VideoQualityLevel } from './types';
-type HlsLevelLike = {
-    height?: number;
-    width?: number;
-    bitrate?: number;
-};
-type HlsInstanceLike = {
-    levels?: HlsLevelLike[];
-    currentLevel: number;
-    loadSource: (url: string) => void;
-    attachMedia: (media: HTMLVideoElement) => void;
-    on: (event: string, listener: (...args: unknown[]) => void) => void;
-    destroy: () => void;
-};
-type HlsConstructorLike = {
-    new (config?: Record<string, unknown>): HlsInstanceLike;
-    isSupported: () => boolean;
-    Events: {
-        MANIFEST_PARSED: string;
-        LEVEL_SWITCHED: string;
-        ERROR: string;
-    };
-};
-export declare function loadHlsConstructor(): Promise<HlsConstructorLike | null>;
-export declare function canPlayNativeHls(video?: Pick<HTMLVideoElement, 'canPlayType'> | null): boolean;
+export { canPlayNativeHls, loadHlsConstructor };
+/** Set when playback failed and could not be recovered automatically; cleared by `retry()`. */
+export type MoreflowVideoPlaybackError = 'playback_failed';
 export type MoreflowVideoControllerState = {
     attached: boolean;
     playing: boolean;
@@ -31,11 +11,16 @@ export type MoreflowVideoControllerState = {
     volume: number;
     currentTime: number;
     duration: number;
+    /** End (seconds) of the buffered range containing the playhead, or the furthest buffered end. */
+    bufferedEnd: number;
     playbackRate: number;
     qualityLevels: VideoQualityLevel[];
     currentQualityLevel: number;
     activeCaptionLanguage: string | null;
     heroMutedPreview: boolean;
+    buffering: boolean;
+    fullscreen: boolean;
+    error: MoreflowVideoPlaybackError | null;
 };
 export type MoreflowVideoControllerOptions = {
     manifest: PublicVideoManifest;
@@ -70,7 +55,12 @@ export type MoreflowVideoController = {
     restartUnmuted: () => Promise<void>;
     togglePip: () => Promise<void>;
     toggleFullscreen: (container?: HTMLElement | null) => Promise<void>;
+    /** Tears down the current engine and reloads the source from the last known position. */
+    retry: () => Promise<void>;
     destroy: () => void;
 };
+/** The caption shown automatically during a muted preview: the manifest's default track, else the first one. */
+export declare function pickDefaultCaption(manifest: PublicVideoManifest): PublicVideoManifest['captions'][number] | null;
+/** End of the buffered range containing the playhead; falls back to the furthest buffered end. */
+export declare function readBufferedEnd(video: Pick<HTMLVideoElement, 'buffered' | 'currentTime'>): number;
 export declare function createMoreflowVideoController(options: MoreflowVideoControllerOptions): MoreflowVideoController;
-export {};

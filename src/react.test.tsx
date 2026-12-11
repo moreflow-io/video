@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MoreflowVideo } from './react';
 import type { FetchLike, PublicVideoManifest, VideoTelemetryEvent, VideoTranscriptDocument } from './types';
+
+function must<T>(value: T | null | undefined, label = 'element'): T {
+  if (value == null) throw new Error(`Expected ${label}`);
+  return value;
+}
 
 const baseManifest: PublicVideoManifest = {
   version: 1,
@@ -70,9 +75,18 @@ describe('<MoreflowVideo /> SSR and interactive player', () => {
     expect(html).toContain('application/ld+json');
     expect(html).toContain('"@type":"VideoObject"');
     expect(html).not.toContain('<video');
+    expect(html).not.toMatch(/fetchpriority=/i);
+
+    const heroHtml = renderToString(
+      <MoreflowVideo manifest={{ ...baseManifest, playerConfig: { ...baseManifest.playerConfig, posterMode: 'hero' } }} />
+    );
+    expect(heroHtml).toMatch(/fetchpriority="high"/i);
+
+    const explicitPriorityHtml = renderToString(<MoreflowVideo manifest={baseManifest} posterFetchPriority="high" />);
+    expect(explicitPriorityHtml).toMatch(/fetchpriority="high"/i);
   });
 
-  it('mounts animated preview on viewport entry unless reduced-motion or saveData is set', async () => {
+  it('defers animated preview until after page + poster load, pauses off-screen, and skips on reduced-motion/saveData/slow links', async () => {
     let triggerIntersect: (entries: Array<{ isIntersecting: boolean }>) => void = () => undefined;
     vi.stubGlobal(
       'IntersectionObserver',
@@ -90,28 +104,98 @@ describe('<MoreflowVideo /> SSR and interactive player', () => {
       playerConfig: { ...baseManifest.playerConfig, posterMode: 'animated' }
     };
 
-    // 1) Normal environment -> mounts preview.mp4
+    // 1) Normal environment while document is still loading -> waits for window.load + poster load, fades in on loadeddata, pauses off-screen
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+    const readyStateSpy = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
     const { container, unmount } = render(<MoreflowVideo manifest={animatedManifest} />);
-    triggerIntersect([{ isIntersecting: true }]);
-    await waitFor(() => {
-      expect(container.querySelector('video[data-mf-animated-preview="true"]')).not.toBeNull();
+    const posterImg = must(container.querySelector('img'), 'poster img');
+    act(() => {
+      triggerIntersect([{ isIntersecting: true }]);
     });
+    // Still interactive: preview must not mount yet and compete with poster
+    expect(container.querySelector('video[data-mf-animated-preview="true"]')).toBeNull();
+
+    readyStateSpy.mockReturnValue('complete');
+    act(() => {
+      window.dispatchEvent(new Event('load'));
+    });
+    // Poster img in jsdom has complete=false until load fires
+    expect(container.querySelector('video[data-mf-animated-preview="true"]')).toBeNull();
+
+    fireEvent.load(posterImg);
+    const previewEl = await waitFor(() =>
+      must(container.querySelector<HTMLVideoElement>('video[data-mf-animated-preview="true"]'), 'animated preview video')
+    );
+    expect(previewEl.style.opacity).toBe('0');
+    fireEvent.loadedData(previewEl);
+    expect(previewEl.style.opacity).toBe('1');
+
+    // Leaving viewport pauses the animated preview; re-entering resumes it
+    const pauseSpy = vi.mocked(HTMLMediaElement.prototype.pause);
+    const playSpy = vi.mocked(HTMLMediaElement.prototype.play);
+    pauseSpy.mockClear();
+    playSpy.mockClear();
+    act(() => {
+      triggerIntersect([{ isIntersecting: false }]);
+    });
+    await waitFor(() => expect(pauseSpy).toHaveBeenCalled());
+    act(() => {
+      triggerIntersect([{ isIntersecting: true }]);
+    });
+    await waitFor(() => expect(playSpy).toHaveBeenCalled());
     unmount();
 
-    // 2) prefers-reduced-motion: reduce -> skips preview.mp4
+    // 2) Leaving viewport before window.load cancels the pending preview mount
+    readyStateSpy.mockReturnValue('interactive');
+    const cancelRender = render(<MoreflowVideo manifest={animatedManifest} />);
+    act(() => {
+      triggerIntersect([{ isIntersecting: true }]);
+    });
+    act(() => {
+      triggerIntersect([{ isIntersecting: false }]);
+    });
+    readyStateSpy.mockReturnValue('complete');
+    act(() => {
+      window.dispatchEvent(new Event('load'));
+    });
+    fireEvent.load(must(cancelRender.container.querySelector('img'), 'cancel poster img'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(cancelRender.container.querySelector('video[data-mf-animated-preview="true"]')).toBeNull();
+    cancelRender.unmount();
+
+    // 3) prefers-reduced-motion: reduce -> skips preview.mp4
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
     const reduced = render(<MoreflowVideo manifest={animatedManifest} />);
-    triggerIntersect([{ isIntersecting: true }]);
+    act(() => {
+      triggerIntersect([{ isIntersecting: true }]);
+    });
+    fireEvent.load(must(reduced.container.querySelector('img'), 'reduced poster img'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(reduced.container.querySelector('video[data-mf-animated-preview="true"]')).toBeNull();
     reduced.unmount();
 
-    // 3) navigator.connection.saveData: true -> skips preview.mp4
+    // 4) navigator.connection.saveData: true -> skips preview.mp4
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
     Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
     const saveDataRender = render(<MoreflowVideo manifest={animatedManifest} />);
-    triggerIntersect([{ isIntersecting: true }]);
+    act(() => {
+      triggerIntersect([{ isIntersecting: true }]);
+    });
+    fireEvent.load(must(saveDataRender.container.querySelector('img'), 'saveData poster img'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(saveDataRender.container.querySelector('video[data-mf-animated-preview="true"]')).toBeNull();
+    saveDataRender.unmount();
+
+    // 5) navigator.connection.effectiveType: '3g' -> skips preview.mp4
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: false, effectiveType: '3g' } });
+    const slowNetRender = render(<MoreflowVideo manifest={animatedManifest} />);
+    act(() => {
+      triggerIntersect([{ isIntersecting: true }]);
+    });
+    fireEvent.load(must(slowNetRender.container.querySelector('img'), 'slowNet poster img'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(slowNetRender.container.querySelector('video[data-mf-animated-preview="true"]')).toBeNull();
+    slowNetRender.unmount();
     Object.defineProperty(navigator, 'connection', { configurable: true, value: undefined });
   });
 
@@ -156,9 +240,14 @@ describe('<MoreflowVideo /> SSR and interactive player', () => {
     expect(video.currentTime).toBe(45);
 
     // Captions selector
-    const captionsSelect = screen.getByLabelText('Captions') as HTMLSelectElement;
-    fireEvent.change(captionsSelect, { target: { value: 'en' } });
-    expect(captionsSelect.value).toBe('en');
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Captions/ }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    expect(container.querySelector('select')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Captions/ }));
+    expect(screen.getByRole('menuitemradio', { name: 'English' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
     // Keyboard shortcut 'm' toggles mute
     fireEvent.keyDown(container.firstElementChild!, { key: 'm' });
@@ -415,7 +504,7 @@ describe('<MoreflowVideo /> SSR and interactive player', () => {
     fireEvent.loadedMetadata(video);
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('https://cdn.example.com/vtt/storyboard.vtt');
+      expect(fetchMock).toHaveBeenCalledWith('https://cdn.example.com/vtt/storyboard.vtt', { signal: expect.any(AbortSignal) });
     });
 
     const slider = screen.getByRole('slider', { name: 'Seek' });
@@ -430,7 +519,7 @@ describe('<MoreflowVideo /> SSR and interactive player', () => {
       y: 0,
       toJSON: () => ({})
     });
-    fireEvent.mouseMove(slider, { clientX: 5 });
+    fireEvent.pointerMove(slider, { pointerId: 1, pointerType: 'mouse', clientX: 5 });
 
     await waitFor(() => {
       const tooltip = container.querySelector('[data-mf-storyboard-tooltip="true"]');

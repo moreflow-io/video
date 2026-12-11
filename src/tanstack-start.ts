@@ -3,6 +3,7 @@ import { loadVideoManifest, loadVideoTranscript } from './manifest';
 import type {
   FetchLike,
   MoreflowPreloadLink,
+  MoreflowVideoPosterFetchPriority,
   PublicVideoManifest,
   VideoObjectJsonLd,
   VideoTranscriptDocument
@@ -14,7 +15,11 @@ export type LoadMoreflowVideoOptions = {
   includeTranscript?: boolean | undefined;
   description?: string | undefined;
   embedUrl?: string | undefined;
+  /** Optional `fetchPriority` hint on the returned poster `<link rel="preload">` (e.g. `'high'` for hero LCP). */
+  posterFetchPriority?: MoreflowVideoPosterFetchPriority | undefined;
   fetch?: FetchLike | undefined;
+  /** Aborts the manifest and transcript requests, e.g. when a route loader is cancelled. */
+  signal?: AbortSignal | undefined;
 };
 
 export type LoadedMoreflowVideo = {
@@ -28,27 +33,33 @@ export async function loadMoreflowVideo(options: LoadMoreflowVideoOptions): Prom
   const manifest = await loadVideoManifest({
     videoId: options.videoId,
     mediaBaseUrl: options.mediaBaseUrl,
-    fetch: options.fetch
+    fetch: options.fetch,
+    signal: options.signal
   });
 
   let transcript: VideoTranscriptDocument | null = null;
   const shouldLoadTranscript = options.includeTranscript ?? true;
   if (shouldLoadTranscript && manifest.transcriptUrl) {
     try {
-      transcript = await loadVideoTranscript(manifest.transcriptUrl, options.fetch);
-    } catch {
+      transcript = await loadVideoTranscript(manifest.transcriptUrl, { fetch: options.fetch, signal: options.signal });
+    } catch (error) {
+      // A missing transcript is optional, but a cancelled load must not resolve as if it succeeded.
+      if (options.signal?.aborted) throw error;
       transcript = null;
     }
   }
 
-  const preloadLinks: MoreflowPreloadLink[] = [
-    {
-      rel: 'preload',
-      as: 'image',
-      href: manifest.posterUrl,
-      type: 'image/webp'
-    }
-  ];
+  const preloadLinks: MoreflowPreloadLink[] = manifest.posterUrl
+    ? [
+        {
+          rel: 'preload',
+          as: 'image',
+          href: manifest.posterUrl,
+          type: 'image/webp',
+          ...(options.posterFetchPriority ? { fetchPriority: options.posterFetchPriority } : {})
+        }
+      ]
+    : [];
 
   const jsonLd = buildVideoObjectJsonLd(manifest, {
     transcript,
@@ -64,10 +75,11 @@ export async function loadMoreflowVideo(options: LoadMoreflowVideoOptions): Prom
   };
 }
 
-export { buildVideoObjectJsonLd, formatIso8601Duration };
 export type {
   MoreflowPreloadLink,
+  MoreflowVideoPosterFetchPriority,
   PublicVideoManifest,
   VideoObjectJsonLd,
   VideoTranscriptDocument
 };
+export { buildVideoObjectJsonLd, formatIso8601Duration };

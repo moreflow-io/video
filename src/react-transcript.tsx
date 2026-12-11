@@ -1,19 +1,22 @@
 import { useState } from 'react';
-import { formatTimeLabel } from './react-controls';
+import { formatTimeLabel } from './format-time';
+import { MOREFLOW_VIDEO_LABELS, type MoreflowVideoLabels } from './i18n';
 import type { VideoTranscriptDocument } from './types';
 
 export type MoreflowVideoTranscriptProps = {
   transcript: VideoTranscriptDocument;
   currentTime: number;
   onSeekToSegment: (startSeconds: number) => void;
+  labels?: Pick<MoreflowVideoLabels, 'transcript' | 'showTranscript' | 'hideTranscript'> | undefined;
 };
 
 export function MoreflowVideoTranscript(props: MoreflowVideoTranscriptProps) {
   const [expanded, setExpanded] = useState(true);
+  const labels = props.labels ?? MOREFLOW_VIDEO_LABELS.en;
 
   return (
     <section
-      aria-label="Video transcript"
+      aria-label={labels.transcript}
       data-mf-video-transcript="true"
       style={{
         marginTop: '12px',
@@ -23,7 +26,7 @@ export function MoreflowVideoTranscript(props: MoreflowVideoTranscriptProps) {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <strong style={{ fontSize: '14px' }}>Transcript</strong>
+        <strong style={{ fontSize: '14px' }}>{labels.transcript}</strong>
         <button
           type="button"
           aria-expanded={expanded}
@@ -37,7 +40,7 @@ export function MoreflowVideoTranscript(props: MoreflowVideoTranscriptProps) {
             textDecoration: 'underline'
           }}
         >
-          {expanded ? 'Hide transcript' : 'Show transcript'}
+          {expanded ? labels.hideTranscript : labels.showTranscript}
         </button>
       </div>
       {expanded && (

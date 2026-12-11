@@ -30,7 +30,6 @@ export type HostedVideoPlayerConfig = {
     showTitle?: boolean | undefined;
     showChapters?: boolean | undefined;
     showTranscript?: boolean | undefined;
-    allowDownload?: boolean | undefined;
     endCta?: HostedVideoEndCta | null | undefined;
 };
 export type ResolvedVideoControlToggles = {
@@ -56,7 +55,6 @@ export type ResolvedVideoPlayerConfig = {
     showTitle: boolean;
     showChapters: boolean;
     showTranscript: boolean;
-    allowDownload: boolean;
     endCta: HostedVideoEndCta | null;
 };
 export type HostedVideoChapter = {
@@ -67,6 +65,8 @@ export type PublicVideoManifestCaption = {
     language: string;
     label: string;
     vttUrl: string;
+    /** Shown automatically while a hero/autoplay preview plays muted. */
+    isDefault?: boolean | undefined;
 };
 export type PublicVideoManifest = {
     version: 1;
@@ -180,10 +180,12 @@ export type VideoObjectJsonLd = {
     embedUrl?: string | undefined;
     transcript?: string | undefined;
 };
+export type MoreflowVideoPosterFetchPriority = 'high' | 'low' | 'auto';
 export type MoreflowPreloadLink = {
     rel: 'preload';
     as: 'image';
     href: string;
     type: 'image/webp';
+    fetchPriority?: MoreflowVideoPosterFetchPriority | undefined;
 };
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;

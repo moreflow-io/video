@@ -1,7 +1,11 @@
-import type { KeyboardEvent, MouseEvent } from 'react';
-import { useState } from 'react';
-import { findStoryboardCueAtTime } from './storyboard';
-import { buildStoryboardVttCueStyle } from './storyboard-style';
+import { useCallback, useState } from 'react';
+import { formatTimeLabel } from './format-time';
+import { MOREFLOW_VIDEO_LABELS, type MoreflowVideoLabels } from './i18n';
+import { FullscreenIcon, PauseIcon, PipIcon, PlayIcon, ReplayIcon, VolumeIcon } from './icons';
+import { ChaptersMenu } from './react-chapters-menu';
+import { controlButtonStyle } from './react-popover';
+import { MoreflowVideoScrubber } from './react-scrubber';
+import { SettingsMenu } from './react-settings-menu';
 import type {
   HostedVideoChapter,
   PublicVideoManifestCaption,
@@ -9,28 +13,22 @@ import type {
   StoryboardCue,
   VideoQualityLevel
 } from './types';
+import type { ControlsPinReason } from './use-controls-visibility';
 
-const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
-
-export function formatTimeLabel(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-  const total = Math.floor(seconds);
-  const hours = Math.floor(total / 3600);
-  const mins = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-  if (hours > 0) {
-    return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  }
-  return `${mins}:${String(secs).padStart(2, '0')}`;
-}
+export { formatTimeLabel };
 
 export type MoreflowVideoControlsProps = {
   config: ResolvedVideoPlayerConfig;
+  labels?: MoreflowVideoLabels | undefined;
   playing: boolean;
+  ended?: boolean | undefined;
   muted: boolean;
   volume: number;
   currentTime: number;
   duration: number;
+  /** End (seconds) of the buffered range around the playhead. */
+  bufferedEnd?: number | undefined;
+  fullscreen?: boolean | undefined;
   playbackRate: number;
   qualityLevels: readonly VideoQualityLevel[];
   currentQualityLevel: number;
@@ -49,333 +47,173 @@ export type MoreflowVideoControlsProps = {
   onCaptionChange: (language: string | null) => void;
   onTogglePip: () => void;
   onToggleFullscreen: () => void;
+  /** False hides the controls (auto-hide); they stay mounted for a smooth fade. */
+  visible?: boolean | undefined;
+  /** Called on any pointer interaction so auto-hide restarts its timer. */
+  onInteract?: (() => void) | undefined;
+  /** Keeps the controls visible while hovered, focused, or while a menu is open. */
+  onPinChange?: ((reason: ControlsPinReason, pinned: boolean) => void) | undefined;
 };
 
+type OpenMenu = 'settings' | 'chapters' | null;
+
 export function MoreflowVideoControls(props: MoreflowVideoControlsProps) {
-  const { config, duration, currentTime } = props;
-  const [hoverTime, setHoverTime] = useState<number | null>(null);
-  const [hoverPercent, setHoverPercent] = useState<number>(0);
-  const [chaptersOpen, setChaptersOpen] = useState(false);
+  const { config, onPinChange } = props;
+  const labels = props.labels ?? MOREFLOW_VIDEO_LABELS.en;
+  const toggles = config.controlToggles;
+  const [openMenu, setOpenMenuState] = useState<OpenMenu>(null);
+  const [volumeExpanded, setVolumeExpanded] = useState(false);
+  const hidden = props.visible === false;
 
-  const safeDuration = duration > 0 ? duration : 0;
-  const effectiveMaxSeek =
-    props.seekClampEnabled &&
-    props.maxSeekSeconds !== null &&
-    props.maxSeekSeconds !== undefined &&
-    Number.isFinite(props.maxSeekSeconds) &&
-    props.maxSeekSeconds >= 0
-      ? safeDuration > 0
-        ? Math.min(safeDuration, props.maxSeekSeconds)
-        : props.maxSeekSeconds
-      : null;
-  const maxSeekPercent =
-    effectiveMaxSeek !== null && safeDuration > 0
-      ? Math.min(100, Math.max(0, (effectiveMaxSeek / safeDuration) * 100))
-      : 100;
-  const rawProgressPercent = safeDuration > 0 ? Math.min(100, Math.max(0, (currentTime / safeDuration) * 100)) : 0;
-  const progressPercent = effectiveMaxSeek !== null ? Math.min(maxSeekPercent, rawProgressPercent) : rawProgressPercent;
-  const hoverCue = hoverTime !== null ? findStoryboardCueAtTime(props.storyboardCues, hoverTime) : null;
+  const setOpenMenu = useCallback(
+    (menu: OpenMenu) => {
+      setOpenMenuState(menu);
+      onPinChange?.('menu', menu !== null);
+    },
+    [onPinChange]
+  );
+  const menuHandler = (menu: Exclude<OpenMenu, null>) => (open: boolean) => setOpenMenu(open ? menu : null);
 
-  const clampTarget = (target: number): number => {
-    const bounded = Math.max(0, safeDuration > 0 ? Math.min(safeDuration, target) : target);
-    return effectiveMaxSeek !== null ? Math.min(bounded, effectiveMaxSeek) : bounded;
-  };
-
-  const handleSliderMouseMove = (event: MouseEvent<HTMLDivElement>) => {
-    if (safeDuration <= 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    const target = clampTarget(ratio * safeDuration);
-    setHoverPercent((target / safeDuration) * 100);
-    setHoverTime(target);
-  };
-
-  const handleSliderClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (safeDuration <= 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    props.onSeek(clampTarget(ratio * safeDuration));
-  };
-
-  const handleSliderKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (safeDuration <= 0) return;
-    if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      event.stopPropagation();
-      props.onSeek(clampTarget(currentTime + 5));
-    } else if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      event.stopPropagation();
-      props.onSeek(clampTarget(currentTime - 5));
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      event.stopPropagation();
-      props.onSeek(0);
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      event.stopPropagation();
-      props.onSeek(clampTarget(safeDuration));
-    }
-  };
+  const silent = props.muted || props.volume === 0;
+  const volumeLevel = silent ? 'muted' : props.volume < 0.5 ? 'low' : 'high';
+  const playLabel = props.playing ? labels.pause : props.ended ? labels.replay : labels.play;
+  const fullscreenLabel = props.fullscreen ? labels.exitFullscreen : labels.fullscreen;
 
   return (
     <div
       data-mf-video-controls="true"
+      data-mf-video-controls-visible={hidden ? 'false' : 'true'}
+      aria-hidden={hidden ? true : undefined}
+      onPointerDownCapture={props.onInteract}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') onPinChange?.('hover', true);
+      }}
+      onPointerLeave={() => onPinChange?.('hover', false)}
+      onFocus={() => onPinChange?.('focus', true)}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && event.currentTarget.contains(next)) return;
+        onPinChange?.('focus', false);
+      }}
       style={{
+        opacity: hidden ? 0 : 1,
+        pointerEvents: hidden ? 'none' : 'auto',
+        transition: 'opacity 0.25s ease',
         position: 'absolute',
         left: 0,
         right: 0,
         bottom: 0,
-        padding: '24px 12px 10px',
-        background: 'linear-gradient(transparent, rgba(0, 0, 0, 0.82))',
+        padding: '40px 12px 4px',
+        background: 'linear-gradient(transparent, rgba(0, 0, 0, 0.35) 40%, rgba(0, 0, 0, 0.75))',
         color: '#ffffff',
         display: 'flex',
         flexDirection: 'column',
-        gap: '8px',
+        gap: '2px',
+        fontFamily: 'inherit',
         zIndex: 3
       }}
     >
-      <div
-        role="slider"
-        tabIndex={0}
-        aria-label="Seek"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(safeDuration)}
-        aria-valuenow={Math.round(currentTime)}
-        aria-valuetext={`${formatTimeLabel(currentTime)} of ${formatTimeLabel(safeDuration)}`}
-        onMouseMove={handleSliderMouseMove}
-        onMouseLeave={() => setHoverTime(null)}
-        onClick={handleSliderClick}
-        onKeyDown={handleSliderKeyDown}
-        style={{
-          position: 'relative',
-          height: '14px',
-          display: 'flex',
-          alignItems: 'center',
-          cursor: 'pointer'
-        }}
-      >
-        {hoverTime !== null && (
-          <div
-            data-mf-storyboard-tooltip="true"
-            style={{
-              position: 'absolute',
-              bottom: '20px',
-              left: `${hoverPercent}%`,
-              transform: 'translateX(-50%)',
-              background: '#09090b',
-              borderRadius: '4px',
-              padding: '3px',
-              pointerEvents: 'none',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '2px',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.45)'
-            }}
-          >
-            {hoverCue && <div style={buildStoryboardVttCueStyle(hoverCue)} />}
-            <span style={{ fontSize: '11px', lineHeight: 1.2 }}>{formatTimeLabel(hoverTime)}</span>
-          </div>
-        )}
-        <div
-          style={{
-            position: 'relative',
-            width: '100%',
-            height: '4px',
-            borderRadius: '9999px',
-            background: 'rgba(255, 255, 255, 0.3)'
-          }}
-        >
-          <div
-            style={{
-              width: `${progressPercent}%`,
-              height: '100%',
-              borderRadius: '9999px',
-              background: `var(--mf-video-accent, ${config.accentColor})`
-            }}
-          />
-          {config.showChapters &&
-            safeDuration > 0 &&
-            props.chapters.map((chapter) => {
-              const markerLeft = Math.min(100, Math.max(0, (chapter.startSeconds / safeDuration) * 100));
-              return (
-                <span
-                  key={`${chapter.startSeconds}-${chapter.title}`}
-                  title={chapter.title}
-                  data-mf-chapter-marker="true"
-                  style={{
-                    position: 'absolute',
-                    top: '-2px',
-                    left: `${markerLeft}%`,
-                    width: '3px',
-                    height: '8px',
-                    borderRadius: '1px',
-                    background: '#ffffff',
-                    transform: 'translateX(-50%)'
-                  }}
-                />
-              );
-            })}
-        </div>
-      </div>
+      <MoreflowVideoScrubber
+        accentColor={config.accentColor}
+        labels={labels}
+        currentTime={props.currentTime}
+        duration={props.duration}
+        bufferedEnd={props.bufferedEnd ?? 0}
+        chapters={props.chapters}
+        showChapters={config.showChapters}
+        storyboardCues={props.storyboardCues}
+        maxSeekSeconds={props.maxSeekSeconds}
+        seekClampEnabled={props.seekClampEnabled}
+        onSeek={props.onSeek}
+      />
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {config.controlToggles.play && (
-            <button
-              type="button"
-              onClick={props.onTogglePlay}
-              aria-label={props.playing ? 'Pause' : 'Play'}
-              style={controlButtonStyle}
-            >
-              {props.playing ? 'Pause' : 'Play'}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', fontSize: '13px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '2px', minWidth: 0 }}>
+          {toggles.play && (
+            <button type="button" onClick={props.onTogglePlay} aria-label={playLabel} title={playLabel} style={controlButtonStyle}>
+              {props.playing ? <PauseIcon /> : props.ended ? <ReplayIcon /> : <PlayIcon />}
             </button>
           )}
-          {config.controlToggles.volume && (
-            <>
+          {toggles.volume && (
+            <div
+              data-mf-video-volume="true"
+              style={{ display: 'flex', alignItems: 'center' }}
+              onPointerEnter={() => setVolumeExpanded(true)}
+              onPointerLeave={() => setVolumeExpanded(false)}
+              onFocus={() => setVolumeExpanded(true)}
+              onBlur={() => setVolumeExpanded(false)}
+            >
               <button
                 type="button"
                 onClick={props.onToggleMute}
-                aria-label={props.muted ? 'Unmute' : 'Mute'}
+                aria-label={silent ? labels.unmute : labels.mute}
+                title={silent ? labels.unmute : labels.mute}
                 style={controlButtonStyle}
               >
-                {props.muted || props.volume === 0 ? 'Unmute' : 'Mute'}
+                <VolumeIcon level={volumeLevel} />
               </button>
               <input
                 type="range"
                 min={0}
                 max={1}
                 step={0.05}
-                value={props.muted ? 0 : props.volume}
-                aria-label="Volume"
+                value={silent ? 0 : props.volume}
+                aria-label={labels.volume}
                 onChange={(e) => props.onVolumeChange(Number(e.target.value))}
-                style={{ width: '56px', accentColor: `var(--mf-video-accent, ${config.accentColor})` }}
+                style={{
+                  width: volumeExpanded ? '72px' : '0px',
+                  opacity: volumeExpanded ? 1 : 0,
+                  height: '44px',
+                  margin: volumeExpanded ? '0 8px 0 2px' : 0,
+                  transition: 'width 0.2s ease, opacity 0.2s ease, margin 0.2s ease',
+                  accentColor: '#ffffff',
+                  cursor: 'pointer'
+                }}
               />
-            </>
+            </div>
           )}
-          <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {formatTimeLabel(currentTime)} / {formatTimeLabel(safeDuration)}
+          <span
+            data-mf-video-time="true"
+            style={{ fontVariantNumeric: 'tabular-nums', padding: '0 6px', whiteSpace: 'nowrap', textShadow: '0 1px 2px rgba(0,0,0,0.6)' }}
+          >
+            {formatTimeLabel(props.currentTime)} <span style={{ opacity: 0.7 }}>/ {formatTimeLabel(props.duration)}</span>
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', position: 'relative' }}>
-          {config.controlToggles.chapters && config.showChapters && props.chapters.length > 0 && (
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                onClick={() => setChaptersOpen((prev) => !prev)}
-                aria-label="Chapters"
-                aria-expanded={chaptersOpen}
-                style={controlButtonStyle}
-              >
-                Chapters
-              </button>
-              {chaptersOpen && (
-                <div
-                  role="menu"
-                  data-mf-chapters-menu="true"
-                  style={{
-                    position: 'absolute',
-                    bottom: '28px',
-                    right: 0,
-                    minWidth: '180px',
-                    background: '#18181b',
-                    border: '1px solid rgba(255,255,255,0.16)',
-                    borderRadius: '6px',
-                    padding: '4px',
-                    zIndex: 10
-                  }}
-                >
-                  {props.chapters.map((chapter) => (
-                    <button
-                      key={`${chapter.startSeconds}-${chapter.title}`}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        props.onSeek(chapter.startSeconds);
-                        setChaptersOpen(false);
-                      }}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        width: '100%',
-                        padding: '6px 8px',
-                        background: 'transparent',
-                        color: '#ffffff',
-                        border: 'none',
-                        textAlign: 'left',
-                        cursor: 'pointer',
-                        fontSize: '12px'
-                      }}
-                    >
-                      <span>{chapter.title}</span>
-                      <span style={{ opacity: 0.7 }}>{formatTimeLabel(chapter.startSeconds)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+          {toggles.chapters && config.showChapters && props.chapters.length > 0 && (
+            <ChaptersMenu
+              labels={labels}
+              chapters={props.chapters}
+              open={openMenu === 'chapters'}
+              onOpenChange={menuHandler('chapters')}
+              onSeek={props.onSeek}
+            />
           )}
-
-          {config.controlToggles.captions && props.captions.length > 0 && (
-            <select
-              aria-label="Captions"
-              value={props.activeCaptionLanguage ?? ''}
-              onChange={(e) => props.onCaptionChange(e.target.value || null)}
-              style={controlSelectStyle}
-            >
-              <option value="">CC Off</option>
-              {props.captions.map((caption) => (
-                <option key={caption.language} value={caption.language}>
-                  {caption.label}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {config.controlToggles.speed && (
-            <select
-              aria-label="Playback speed"
-              value={String(props.playbackRate)}
-              onChange={(e) => props.onPlaybackRateChange(Number(e.target.value))}
-              style={controlSelectStyle}
-            >
-              {SPEED_OPTIONS.map((rate) => (
-                <option key={rate} value={String(rate)}>
-                  {rate}x
-                </option>
-              ))}
-            </select>
-          )}
-
-          {config.controlToggles.quality && props.qualityLevels.length > 0 && (
-            <select
-              aria-label="Video quality"
-              value={String(props.currentQualityLevel)}
-              onChange={(e) => props.onQualityChange(Number(e.target.value))}
-              style={controlSelectStyle}
-            >
-              <option value="-1">Auto</option>
-              {props.qualityLevels.map((lvl) => (
-                <option key={lvl.index} value={String(lvl.index)}>
-                  {lvl.label}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {config.controlToggles.pip && (
-            <button type="button" onClick={props.onTogglePip} aria-label="Picture in Picture" style={controlButtonStyle}>
-              PiP
+          <SettingsMenu
+            labels={labels}
+            showSpeed={toggles.speed}
+            showQuality={toggles.quality}
+            showCaptions={toggles.captions}
+            playbackRate={props.playbackRate}
+            qualityLevels={props.qualityLevels}
+            currentQualityLevel={props.currentQualityLevel}
+            captions={props.captions}
+            activeCaptionLanguage={props.activeCaptionLanguage}
+            open={openMenu === 'settings'}
+            onOpenChange={menuHandler('settings')}
+            onPlaybackRateChange={props.onPlaybackRateChange}
+            onQualityChange={props.onQualityChange}
+            onCaptionChange={props.onCaptionChange}
+          />
+          {toggles.pip && (
+            <button type="button" onClick={props.onTogglePip} aria-label={labels.pictureInPicture} title={labels.pictureInPicture} style={controlButtonStyle}>
+              <PipIcon />
             </button>
           )}
-
-          {config.controlToggles.fullscreen && (
-            <button type="button" onClick={props.onToggleFullscreen} aria-label="Fullscreen" style={controlButtonStyle}>
-              Fullscreen
+          {toggles.fullscreen && (
+            <button type="button" onClick={props.onToggleFullscreen} aria-label={fullscreenLabel} title={fullscreenLabel} style={controlButtonStyle}>
+              <FullscreenIcon active={Boolean(props.fullscreen)} />
             </button>
           )}
         </div>
@@ -383,22 +221,3 @@ export function MoreflowVideoControls(props: MoreflowVideoControlsProps) {
     </div>
   );
 }
-
-const controlButtonStyle = {
-  background: 'rgba(255, 255, 255, 0.14)',
-  color: '#ffffff',
-  border: 'none',
-  borderRadius: '4px',
-  padding: '4px 8px',
-  cursor: 'pointer',
-  fontSize: '12px'
-} as const;
-
-const controlSelectStyle = {
-  background: 'rgba(24, 24, 27, 0.9)',
-  color: '#ffffff',
-  border: '1px solid rgba(255, 255, 255, 0.2)',
-  borderRadius: '4px',
-  padding: '3px 6px',
-  fontSize: '12px'
-} as const;

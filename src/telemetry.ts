@@ -13,11 +13,36 @@ export type MoreflowAnalyticsTrackFn = (
   properties?: Record<string, string | number | boolean>
 ) => void;
 
-type MoreflowWindowGlobal = Window & {
-  moreflow?: {
-    track?: MoreflowAnalyticsTrackFn | undefined;
-  } | undefined;
+/** The `window.moreflowAnalytics` global from `@moreflow/analytics` (`/_mf/a.js`): either the loaded tracker or the pre-load stub with its `q` command queue. */
+type MoreflowAnalyticsGlobal = {
+  track?: MoreflowAnalyticsTrackFn | undefined;
+  q?: unknown[][] | undefined;
 };
+
+type MoreflowWindowGlobal = Window & {
+  moreflowAnalytics?: MoreflowAnalyticsGlobal | undefined;
+};
+
+/** Sends an event to `window.moreflowAnalytics`, queueing it on `q` until the tracker loads. Returns whether it was accepted. */
+function sendToMoreflowAnalytics(event: VideoTelemetryEvent): boolean {
+  if (typeof window === 'undefined') return false;
+  const tracker = (window as MoreflowWindowGlobal).moreflowAnalytics;
+  if (!tracker) return false;
+  if (typeof tracker.track === 'function') {
+    // A host page's tracker must never break playback; a throwing tracker counts as not accepted.
+    try {
+      tracker.track.call(tracker, event.name, event.properties);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (Array.isArray(tracker.q)) {
+    tracker.q.push(['track', event.name, event.properties]);
+    return true;
+  }
+  return false;
+}
 
 export type VideoTelemetryOptions = {
   videoId: string;
@@ -95,13 +120,11 @@ export function createVideoTelemetryController(options: VideoTelemetryOptions): 
     if (destroyed) return;
     options.onEvent?.(event);
 
-    const winTrack =
-      typeof window !== 'undefined' ? (window as MoreflowWindowGlobal).moreflow?.track : undefined;
-    const trackFn = options.track ?? winTrack;
-    if (typeof trackFn === 'function') {
-      trackFn(event.name, event.properties);
+    if (typeof options.track === 'function') {
+      options.track(event.name, event.properties);
       return;
     }
+    if (sendToMoreflowAnalytics(event)) return;
 
     if (options.beaconUrl && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
       try {
