@@ -34,7 +34,10 @@ export function parseStoryboardVtt(vttText: string, baseUrl?: string): Storyboar
 
   const cues: StoryboardCue[] = [];
   for (const block of blocks) {
-    const lines = block.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
+    const lines = block
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .filter(Boolean);
     if (lines.length === 0) continue;
     const timingIndex = lines.findIndex((line) => line.includes('-->'));
     if (timingIndex === -1) continue;
@@ -67,7 +70,7 @@ export function parseStoryboardVtt(vttText: string, baseUrl?: string): Storyboar
       x,
       y,
       w,
-      h
+      h,
     });
   }
 

@@ -22,7 +22,7 @@ export function MoreflowVideoTranscript(props: MoreflowVideoTranscriptProps) {
         marginTop: '12px',
         border: '1px solid rgba(113, 113, 122, 0.28)',
         borderRadius: 'var(--mf-video-radius, 8px)',
-        padding: '10px 12px'
+        padding: '10px 12px',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -37,14 +37,23 @@ export function MoreflowVideoTranscript(props: MoreflowVideoTranscriptProps) {
             color: 'inherit',
             cursor: 'pointer',
             fontSize: '12px',
-            textDecoration: 'underline'
+            textDecoration: 'underline',
           }}
         >
           {expanded ? labels.hideTranscript : labels.showTranscript}
         </button>
       </div>
       {expanded && (
-        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '240px', overflowY: 'auto' }}>
+        <div
+          style={{
+            marginTop: '8px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '4px',
+            maxHeight: '240px',
+            overflowY: 'auto',
+          }}
+        >
           {props.transcript.segments.map((segment, index) => {
             const active = props.currentTime >= segment.start && props.currentTime < segment.end;
             return (
@@ -63,7 +72,7 @@ export function MoreflowVideoTranscript(props: MoreflowVideoTranscriptProps) {
                   cursor: 'pointer',
                   background: active ? 'rgba(37, 99, 235, 0.12)' : 'transparent',
                   color: 'inherit',
-                  fontSize: '13px'
+                  fontSize: '13px',
                 }}
               >
                 <span style={{ fontVariantNumeric: 'tabular-nums', opacity: 0.7, flexShrink: 0 }}>

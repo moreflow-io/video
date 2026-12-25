@@ -5,7 +5,12 @@ import { formatTimeLabel } from './format-time';
 import type { MoreflowVideoLabels } from './i18n';
 import type { HostedVideoChapter, PublicVideoManifestCaption, ResolvedVideoPlayerConfig, StoryboardCue } from './types';
 import { createButton, createEl, setIcon, setLabel } from './web-component-dom';
-import { buildSettingsSections, createWebChaptersMenu, createWebSettingsMenu, type SettingsActions } from './web-component-menus';
+import {
+  buildSettingsSections,
+  createWebChaptersMenu,
+  createWebSettingsMenu,
+  type SettingsActions,
+} from './web-component-menus';
 import { createWebScrubber } from './web-component-scrubber';
 import type { WebControlsPinReason } from './web-component-visibility';
 
@@ -54,7 +59,7 @@ export function createWebControls(
     max: '1',
     step: '0.05',
     class: 'mf-volume-slider',
-    'data-mf-video-volume-slider': 'true'
+    'data-mf-video-volume-slider': 'true',
   });
   volumeSlider.addEventListener('input', () => actions.setVolume(Number(volumeSlider.value)));
   const volume = createEl('div', { class: 'mf-volume', 'data-mf-video-volume': 'true' }, [muteBtn, volumeSlider]);
@@ -71,7 +76,10 @@ export function createWebControls(
     if (open) other().setOpen(false);
     onPinChange('menu', openMenus > 0);
   };
-  const chapters = createWebChaptersMenu(actions.seek, trackMenu(() => settings.popover));
+  const chapters = createWebChaptersMenu(
+    actions.seek,
+    trackMenu(() => settings.popover)
+  );
   const settings = createWebSettingsMenu(trackMenu(() => chapters.popover));
 
   const pipBtn = createButton('mf-btn', '', { 'data-mf-video-pip': 'true' });
@@ -85,10 +93,15 @@ export function createWebControls(
   fullscreenBtn.hidden = !toggles.fullscreen;
 
   const left = createEl('div', { class: 'mf-group' }, [playBtn, volume, time]);
-  const right = createEl('div', { class: 'mf-group' }, [chapters.popover.element, settings.popover.element, pipBtn, fullscreenBtn]);
+  const right = createEl('div', { class: 'mf-group' }, [
+    chapters.popover.element,
+    settings.popover.element,
+    pipBtn,
+    fullscreenBtn,
+  ]);
   const element = createEl('div', { class: 'mf-controls', 'data-mf-video-controls': 'true' }, [
     scrubber.element,
-    createEl('div', { class: 'mf-bar' }, [left, right])
+    createEl('div', { class: 'mf-bar' }, [left, right]),
   ]);
 
   element.addEventListener('pointerdown', onInteract, { capture: true });
@@ -109,7 +122,10 @@ export function createWebControls(
     if (view.visible) element.removeAttribute('aria-hidden');
     else element.setAttribute('aria-hidden', 'true');
 
-    scrubber.update({ currentTime: state.currentTime, duration: state.duration, bufferedEnd: state.bufferedEnd }, labels);
+    scrubber.update(
+      { currentTime: state.currentTime, duration: state.duration, bufferedEnd: state.bufferedEnd },
+      labels
+    );
     scrubber.setChapters(config.showChapters ? view.chapters : []);
 
     setIcon(playBtn, state.playing ? 'pause' : view.ended ? 'replay' : 'play');

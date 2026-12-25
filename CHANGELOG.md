@@ -4,6 +4,21 @@ All notable changes to `@moreflow/video` are documented in this file.
 
 ## Unreleased
 
+## 0.2.0
+
+- **Breaking — requires the next minor release:** the minimum Node.js version is 22.12. Node.js 18 and 20 no longer receive security fixes. Browser support is unchanged (moreflow-d28s0o.2).
+- The package also loads through `require()`, so CommonJS projects can use it without a dynamic import (moreflow-d28s0o.2).
+- Fix: the repository, issue and README links on npm open this package's own repository instead of a missing page (moreflow-d28s0o.1).
+- `@moreflow/video/react` is marked as a client module, so it works in the Next.js App Router without a wrapper file (moreflow-d28s0o.5).
+- Add a script-tag build at `https://api.moreflow.io/public/sdk/video/browser.js` (`@moreflow/video/browser`). It registers `<moreflow-video>` without a bundler and loads the playback code on play (moreflow-d28s0o.3).
+- Fix: after a failed load of the playback code, the next play tries again (moreflow-d28s0o.3).
+- Fix: a `<moreflow-video>` that is in the page before the script loads requests its manifest once instead of once per attribute (moreflow-d28s0o.8).
+- Docs: add HTML, React and Next.js instructions (moreflow-d28s0o.5).
+
+## 0.1.3
+
+- Bundle private shared helpers for the standalone public SDK mirror and update workspace build metadata (moreflow-jd3ixy.5).
+
 ## 0.1.2
 
 - Sales-grade control bar: inline SVG icons, hover volume slider, one Settings popover (Speed, Quality, Captions) instead of native selects, and a Chapters popover. PiP is now opt-in (`controlToggles.pip` defaults to `false`).

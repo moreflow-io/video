@@ -17,7 +17,7 @@ import type {
   PublicVideoManifest,
   ResolvedVideoPlayerConfig,
   VideoObjectJsonLd,
-  VideoTranscriptDocument
+  VideoTranscriptDocument,
 } from './types';
 import { useControlsVisibility } from './use-controls-visibility';
 import { useMoreflowVideo } from './use-moreflow-video';
@@ -96,8 +96,8 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
       onEnded: props.onEnded,
       onError: props.onError,
       onCtaClick: props.onCtaClick,
-      onEvent: props.onEvent
-    }
+      onEvent: props.onEvent,
+    },
   });
 
   const { manifest, config, state, activated, ended } = player;
@@ -159,12 +159,19 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
     const target = event.target as HTMLElement | null;
     if (
       target &&
-      (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'SELECT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable)
     ) {
       return;
     }
     const key = event.key;
-    if (key === ' ' && target && (target.tagName === 'BUTTON' || target.tagName === 'A' || Boolean(target.closest('button, a')))) {
+    if (
+      key === ' ' &&
+      target &&
+      (target.tagName === 'BUTTON' || target.tagName === 'A' || Boolean(target.closest('button, a')))
+    ) {
       return;
     }
     if (key === ' ' || key === 'k') {
@@ -200,7 +207,7 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
 
   const accentStyle = {
     '--mf-video-accent': config.accentColor,
-    ...props.style
+    ...props.style,
   } as CSSProperties;
 
   return (
@@ -232,7 +239,7 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
           backgroundColor: '#09090b',
           overflow: 'hidden',
           borderRadius: 'var(--mf-video-radius, 8px)',
-          cursor: activated && !controlsVisibility.controlsVisible ? 'none' : undefined
+          cursor: activated && !controlsVisibility.controlsVisible ? 'none' : undefined,
         }}
         data-mf-video-captions-raised={activated && controlsShown ? 'true' : 'false'}
         onPointerMove={controlsVisibility.onSurfacePointerMove}
@@ -270,7 +277,7 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
                   objectFit: 'cover',
                   opacity: previewReady ? 1 : 0,
                   transition: 'opacity 200ms ease-out',
-                  pointerEvents: 'none'
+                  pointerEvents: 'none',
                 }}
               />
             )}
@@ -296,7 +303,7 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center'
+                justifyContent: 'center',
               }}
             >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -361,8 +368,7 @@ export function MoreflowVideo(props: MoreflowVideoProps) {
                 storyboardCues={player.storyboardCues}
                 maxSeekSeconds={props.maxSeekSeconds}
                 seekClampEnabled={
-                  props.seekClampEnabled ??
-                  (props.maxSeekSeconds !== undefined && props.maxSeekSeconds !== null)
+                  props.seekClampEnabled ?? (props.maxSeekSeconds !== undefined && props.maxSeekSeconds !== null)
                 }
                 onTogglePlay={() => void player.togglePlay()}
                 onSeek={player.seek}

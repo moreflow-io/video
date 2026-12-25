@@ -27,6 +27,8 @@ export type HlsConstructorLike = {
         MEDIA_ERROR: string;
     };
 };
+/** Replaces how hls.js is loaded; the script-tag build has no bundler to resolve the package. */
+export declare function setHlsImporter(importer: () => Promise<unknown>): void;
 export declare function loadHlsConstructor(): Promise<HlsConstructorLike | null>;
 export declare function canPlayNativeHls(video?: Pick<HTMLVideoElement, 'canPlayType'> | null): boolean;
 type NavigatorLike = {

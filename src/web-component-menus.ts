@@ -59,13 +59,13 @@ export function createWebPopover(
     setLabel: (label) => {
       setLabel(button, label);
       menu.setAttribute('aria-label', label);
-    }
+    },
   };
 }
 
 function menuItem(label: string, onClick: () => void, attrs: Record<string, string> = {}): HTMLButtonElement {
   const item = createEl('button', { type: 'button', class: 'mf-menu-item', role: 'menuitem', ...attrs }, [
-    createEl('span', {}, [label])
+    createEl('span', {}, [label]),
   ]);
   item.addEventListener('click', onClick);
   return item;
@@ -104,8 +104,8 @@ export function buildSettingsSections(
         key: String(rate),
         label: speedLabel(rate, labels),
         selected: state.playbackRate === rate,
-        select: () => actions.setPlaybackRate(rate)
-      }))
+        select: () => actions.setPlaybackRate(rate),
+      })),
     });
   }
   if (toggles.quality && state.qualityLevels.length > 0) {
@@ -115,14 +115,19 @@ export function buildSettingsSections(
       label: labels.quality,
       value: current?.label ?? labels.auto,
       options: [
-        { key: '-1', label: labels.auto, selected: state.currentQualityLevel === -1, select: () => actions.setQualityLevel(-1) },
+        {
+          key: '-1',
+          label: labels.auto,
+          selected: state.currentQualityLevel === -1,
+          select: () => actions.setQualityLevel(-1),
+        },
         ...state.qualityLevels.map((lvl) => ({
           key: String(lvl.index),
           label: lvl.label,
           selected: state.currentQualityLevel === lvl.index,
-          select: () => actions.setQualityLevel(lvl.index)
-        }))
-      ]
+          select: () => actions.setQualityLevel(lvl.index),
+        })),
+      ],
     });
   }
   if (toggles.captions && captions.length > 0) {
@@ -132,14 +137,19 @@ export function buildSettingsSections(
       label: labels.captions,
       value: active?.label ?? labels.off,
       options: [
-        { key: '', label: labels.off, selected: state.activeCaptionLanguage === null, select: () => actions.setCaptionLanguage(null) },
+        {
+          key: '',
+          label: labels.off,
+          selected: state.activeCaptionLanguage === null,
+          select: () => actions.setCaptionLanguage(null),
+        },
         ...captions.map((caption) => ({
           key: caption.language,
           label: caption.label,
           selected: state.activeCaptionLanguage === caption.language,
-          select: () => actions.setCaptionLanguage(caption.language)
-        }))
-      ]
+          select: () => actions.setCaptionLanguage(caption.language),
+        })),
+      ],
     });
   }
   return sections;
@@ -173,7 +183,10 @@ export function createWebSettingsMenu(onOpenChange: (open: boolean) => void): We
       return;
     }
     // Playback updates arrive many times a second; rebuild only when the menu content changed so focus stays put.
-    const next = JSON.stringify([view, sections.map((s) => [s.view, s.label, s.value, s.options.map((o) => [o.key, o.label, o.selected])])]);
+    const next = JSON.stringify([
+      view,
+      sections.map((s) => [s.view, s.label, s.value, s.options.map((o) => [o.key, o.label, o.selected])]),
+    ]);
     if (next === signature) return;
     signature = next;
     const section = sections.find((s) => s.view === view);
@@ -219,7 +232,10 @@ export function createWebSettingsMenu(onOpenChange: (open: boolean) => void): We
   return { popover, render };
 }
 
-export function createWebChaptersMenu(onSeek: (seconds: number) => void, onOpenChange: (open: boolean) => void): {
+export function createWebChaptersMenu(
+  onSeek: (seconds: number) => void,
+  onOpenChange: (open: boolean) => void
+): {
   popover: WebPopover;
   render: (chapters: readonly HostedVideoChapter[], visible: boolean, labels: MoreflowVideoLabels) => void;
 } {
@@ -242,6 +258,6 @@ export function createWebChaptersMenu(onSeek: (seconds: number) => void, onOpenC
           return item;
         })
       );
-    }
+    },
   };
 }

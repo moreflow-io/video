@@ -3,7 +3,7 @@ import { scheduleAnimatedPreviewMount, shouldSkipAnimatedPreview } from './anima
 import {
   createMoreflowVideoController,
   type MoreflowVideoController,
-  type MoreflowVideoControllerState
+  type MoreflowVideoControllerState,
 } from './controller';
 import { isSafeHttpUrl, loadVideoManifest, loadVideoTranscript, resolvePlayerConfig } from './manifest';
 import { clearPlaybackPosition, createPlaybackPositionWriter, readPlaybackPosition } from './playback-storage';
@@ -16,7 +16,7 @@ import type {
   PublicVideoManifest,
   ResolvedVideoPlayerConfig,
   StoryboardCue,
-  VideoTranscriptDocument
+  VideoTranscriptDocument,
 } from './types';
 
 export type UseMoreflowVideoOptions = {
@@ -91,7 +91,7 @@ const INITIAL_STATE: MoreflowVideoControllerState = {
   heroMutedPreview: false,
   buffering: false,
   fullscreen: false,
-  error: null
+  error: null,
 };
 
 export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowVideoResult {
@@ -115,16 +115,9 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
       chapters: [],
       captions: [],
       transcriptUrl: null,
-      updatedAt: ''
+      updatedAt: '',
     };
-  }, [
-    options.manifest,
-    directHlsUrl,
-    options.videoId,
-    options.title,
-    options.durationSeconds,
-    options.posterUrl
-  ]);
+  }, [options.manifest, directHlsUrl, options.videoId, options.title, options.durationSeconds, options.posterUrl]);
   const manifest = options.manifest ?? synthesizedManifest ?? fetchedManifest;
 
   const [fetchedTranscript, setFetchedTranscript] = useState<VideoTranscriptDocument | null>(null);
@@ -139,7 +132,7 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
     ...INITIAL_STATE,
     duration: manifest?.durationSeconds ?? 0,
     muted: config.muted,
-    heroMutedPreview: config.heroUnmuteMode
+    heroMutedPreview: config.heroUnmuteMode,
   }));
   const [activated, setActivated] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -168,7 +161,9 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
   const seekClampActive =
     options.seekClampEnabled ?? (options.maxSeekSeconds !== undefined && options.maxSeekSeconds !== null);
   const rememberPosition =
-    (options.rememberPosition ?? !config.heroUnmuteMode) && options.initialTimeSeconds === undefined && !seekClampActive;
+    (options.rememberPosition ?? !config.heroUnmuteMode) &&
+    options.initialTimeSeconds === undefined &&
+    !seekClampActive;
 
   useEffect(() => {
     if (options.manifest || directHlsUrl || !options.videoId) return;
@@ -177,7 +172,7 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
       videoId: options.videoId,
       mediaBaseUrl: options.mediaBaseUrl,
       fetch: options.fetch,
-      signal: abort.signal
+      signal: abort.signal,
     })
       .then((loaded) => {
         if (!abort.signal.aborted) setFetchedManifest(loaded);
@@ -246,9 +241,9 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
         },
         onError: () => callbacksRef.current?.onError?.(),
         onCtaClick: (id) => callbacksRef.current?.onCtaClick?.(id),
-        onEvent: (ev) => callbacksRef.current?.onEvent?.(ev)
+        onEvent: (ev) => callbacksRef.current?.onEvent?.(ev),
       },
-      onStateChange: (next) => setState(next)
+      onStateChange: (next) => setState(next),
     });
     controllerRef.current = ctrl;
     ctrl.telemetry.recordImpression(inViewportRef.current);
@@ -258,7 +253,16 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
       ctrl.destroy();
       controllerRef.current = null;
     };
-  }, [mediaPublicKey, mediaHlsUrl, hasTrack, options.beaconUrl, options.initialTimeSeconds, options.videoId, rememberPosition, options.seekClampEnabled]);
+  }, [
+    mediaPublicKey,
+    mediaHlsUrl,
+    hasTrack,
+    options.beaconUrl,
+    options.initialTimeSeconds,
+    options.videoId,
+    rememberPosition,
+    options.seekClampEnabled,
+  ]);
 
   useEffect(() => {
     controllerRef.current?.setSeekClampEnabled(
@@ -457,6 +461,6 @@ export function useMoreflowVideo(options: UseMoreflowVideoOptions): UseMoreflowV
     togglePip,
     toggleFullscreen,
     retry,
-    recordCtaClick
+    recordCtaClick,
   };
 }

@@ -81,6 +81,6 @@ export function usePointerScrub(options: PointerScrubOptions): PointerScrubHandl
     onPointerCancel: endDrag,
     onPointerLeave: () => {
       if (draggingPointerRef.current === null) optionsRef.current.onHover(null);
-    }
+    },
   };
 }

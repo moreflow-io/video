@@ -76,6 +76,6 @@ export function createControlsVisibility(onChange: (visible: boolean) => void): 
       togglePlay();
       reveal();
     },
-    destroy: clearTimer
+    destroy: clearTimer,
   };
 }

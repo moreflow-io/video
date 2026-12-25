@@ -1,4 +1,8 @@
-import { createVideoTelemetryController, type MoreflowAnalyticsTrackFn, type VideoTelemetryController } from './telemetry';
+import {
+  createVideoTelemetryController,
+  type MoreflowAnalyticsTrackFn,
+  type VideoTelemetryController,
+} from './telemetry';
 import { subscribeFullscreenChange, toggleFullscreenWithFallback } from './fullscreen';
 import {
   attachHlsRecovery,
@@ -6,7 +10,7 @@ import {
   type HlsInstanceLike,
   loadHlsConstructor,
   prefersNativeHls,
-  selectHlsEngine
+  selectHlsEngine,
 } from './hls-engine';
 import type { MoreflowVideoCallbacks, PublicVideoManifest, VideoQualityLevel } from './types';
 
@@ -99,7 +103,7 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     track: options.track,
     beaconUrl: options.beaconUrl,
     onEvent: options.callbacks?.onEvent,
-    onMilestone: options.callbacks?.onMilestone
+    onMilestone: options.callbacks?.onMilestone,
   });
 
   let videoEl: HTMLVideoElement | null = null;
@@ -152,7 +156,7 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     heroMutedPreview: Boolean(options.heroUnmuteMode),
     buffering: false,
     fullscreen: false,
-    error: null
+    error: null,
   };
 
   const notify = (): void => {
@@ -355,7 +359,7 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
           height: lvl.height ?? 0,
           width: lvl.width ?? 0,
           bitrate: lvl.bitrate ?? 0,
-          label: lvl.height ? `${lvl.height}p` : `Level ${index + 1}`
+          label: lvl.height ? `${lvl.height}p` : `Level ${index + 1}`,
         }));
         state.currentQualityLevel = hls.currentLevel;
         notify();
@@ -572,6 +576,6 @@ export function createMoreflowVideoController(options: MoreflowVideoControllerOp
     togglePip,
     toggleFullscreen,
     retry,
-    destroy
+    destroy,
   };
 }

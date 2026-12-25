@@ -28,7 +28,7 @@ export function HeroUnmutePrompt({ label, onUnmute }: { label: string; onUnmute:
         cursor: 'pointer',
         fontSize: '16px',
         fontWeight: 700,
-        zIndex: 4
+        zIndex: 4,
       }}
     >
       <span style={{ display: 'inline-flex', transform: 'scale(1.6)' }}>
@@ -60,7 +60,7 @@ export function VideoTitleBar({ title, visible }: { title: string; visible: bool
         opacity: visible ? 1 : 0,
         transition: 'opacity 200ms ease',
         pointerEvents: 'none',
-        zIndex: 3
+        zIndex: 3,
       }}
     >
       {title}

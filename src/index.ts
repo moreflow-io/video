@@ -5,20 +5,20 @@ export {
   type MoreflowVideoController,
   type MoreflowVideoControllerOptions,
   type MoreflowVideoControllerState,
-  type MoreflowVideoPlaybackError, 
-  readBufferedEnd
+  type MoreflowVideoPlaybackError,
+  readBufferedEnd,
 } from './controller';
 export { type HlsEngine, isAppleSafari, prefersNativeHls, selectHlsEngine } from './hls-engine';
 export {
   MOREFLOW_VIDEO_LABELS,
   type MoreflowVideoLabels,
   type MoreflowVideoLocale,
-  resolveVideoLabels
+  resolveVideoLabels,
 } from './i18n';
 export {
   type BuildVideoObjectJsonLdOptions,
   buildVideoObjectJsonLd,
-  formatIso8601Duration
+  formatIso8601Duration,
 } from './json-ld';
 export {
   buildVideoManifestUrl,
@@ -33,7 +33,7 @@ export {
   normalizeMediaBaseUrl,
   parseAspectRatioCss,
   resolvePlayerConfig,
-  sanitizeAccentColor
+  sanitizeAccentColor,
 } from './manifest';
 export { findStoryboardCueAtTime, parseStoryboardVtt, parseVttTimestamp } from './storyboard';
 export { buildStoryboardVttCueStyle } from './storyboard-style';
@@ -43,7 +43,7 @@ export {
   type MoreflowAnalyticsTrackFn,
   percentToBucketIndex,
   type VideoTelemetryController,
-  type VideoTelemetryOptions
+  type VideoTelemetryOptions,
 } from './telemetry';
 export type {
   FetchLike,
@@ -71,6 +71,6 @@ export type {
   VideoQualityLevel,
   VideoTelemetryEvent,
   VideoTranscriptDocument,
-  VideoTranscriptSegment
+  VideoTranscriptSegment,
 } from './types';
 export { defineMoreflowVideoElement, MoreflowVideoElement } from './web-component';

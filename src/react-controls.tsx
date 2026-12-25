@@ -11,7 +11,7 @@ import type {
   PublicVideoManifestCaption,
   ResolvedVideoPlayerConfig,
   StoryboardCue,
-  VideoQualityLevel
+  VideoQualityLevel,
 } from './types';
 import type { ControlsPinReason } from './use-controls-visibility';
 
@@ -110,7 +110,7 @@ export function MoreflowVideoControls(props: MoreflowVideoControlsProps) {
         flexDirection: 'column',
         gap: '2px',
         fontFamily: 'inherit',
-        zIndex: 3
+        zIndex: 3,
       }}
     >
       <MoreflowVideoScrubber
@@ -127,10 +127,18 @@ export function MoreflowVideoControls(props: MoreflowVideoControlsProps) {
         onSeek={props.onSeek}
       />
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', fontSize: '13px' }}>
+      <div
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px', fontSize: '13px' }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: '2px', minWidth: 0 }}>
           {toggles.play && (
-            <button type="button" onClick={props.onTogglePlay} aria-label={playLabel} title={playLabel} style={controlButtonStyle}>
+            <button
+              type="button"
+              onClick={props.onTogglePlay}
+              aria-label={playLabel}
+              title={playLabel}
+              style={controlButtonStyle}
+            >
               {props.playing ? <PauseIcon /> : props.ended ? <ReplayIcon /> : <PlayIcon />}
             </button>
           )}
@@ -167,16 +175,22 @@ export function MoreflowVideoControls(props: MoreflowVideoControlsProps) {
                   margin: volumeExpanded ? '0 8px 0 2px' : 0,
                   transition: 'width 0.2s ease, opacity 0.2s ease, margin 0.2s ease',
                   accentColor: '#ffffff',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
                 }}
               />
             </div>
           )}
           <span
             data-mf-video-time="true"
-            style={{ fontVariantNumeric: 'tabular-nums', padding: '0 6px', whiteSpace: 'nowrap', textShadow: '0 1px 2px rgba(0,0,0,0.6)' }}
+            style={{
+              fontVariantNumeric: 'tabular-nums',
+              padding: '0 6px',
+              whiteSpace: 'nowrap',
+              textShadow: '0 1px 2px rgba(0,0,0,0.6)',
+            }}
           >
-            {formatTimeLabel(props.currentTime)} <span style={{ opacity: 0.7 }}>/ {formatTimeLabel(props.duration)}</span>
+            {formatTimeLabel(props.currentTime)}{' '}
+            <span style={{ opacity: 0.7 }}>/ {formatTimeLabel(props.duration)}</span>
           </span>
         </div>
 
@@ -207,12 +221,24 @@ export function MoreflowVideoControls(props: MoreflowVideoControlsProps) {
             onCaptionChange={props.onCaptionChange}
           />
           {toggles.pip && (
-            <button type="button" onClick={props.onTogglePip} aria-label={labels.pictureInPicture} title={labels.pictureInPicture} style={controlButtonStyle}>
+            <button
+              type="button"
+              onClick={props.onTogglePip}
+              aria-label={labels.pictureInPicture}
+              title={labels.pictureInPicture}
+              style={controlButtonStyle}
+            >
               <PipIcon />
             </button>
           )}
           {toggles.fullscreen && (
-            <button type="button" onClick={props.onToggleFullscreen} aria-label={fullscreenLabel} title={fullscreenLabel} style={controlButtonStyle}>
+            <button
+              type="button"
+              onClick={props.onToggleFullscreen}
+              aria-label={fullscreenLabel}
+              title={fullscreenLabel}
+              style={controlButtonStyle}
+            >
               <FullscreenIcon active={Boolean(props.fullscreen)} />
             </button>
           )}

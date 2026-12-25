@@ -4,12 +4,18 @@ import { scheduleAnimatedPreviewMount, shouldSkipAnimatedPreview } from './anima
 import { loadHlsConstructor } from './controller';
 import { prefersNativeHls } from './hls-engine';
 import { type MoreflowVideoLabels, type MoreflowVideoLocale, resolveVideoLabels } from './i18n';
-import { isSafeHttpUrl, loadVideoManifest, parseAspectRatioCss, resolvePlayerConfig, sanitizeAccentColor } from './manifest';
+import {
+  isSafeHttpUrl,
+  loadVideoManifest,
+  parseAspectRatioCss,
+  resolvePlayerConfig,
+  sanitizeAccentColor,
+} from './manifest';
 import type {
   HostedVideoPlayerConfig,
   MoreflowVideoPosterFetchPriority,
   PublicVideoManifest,
-  ResolvedVideoPlayerConfig
+  ResolvedVideoPlayerConfig,
 } from './types';
 import { createEl, createIcon } from './web-component-dom';
 import { createWebPlayerSession, type WebPlayerSession } from './web-component-player';
@@ -44,7 +50,7 @@ export class MoreflowVideoElement extends BaseHtmlElement {
       'hero-unmute',
       'autoplay',
       'remember-position',
-      'locale'
+      'locale',
     ];
   }
 
@@ -56,18 +62,25 @@ export class MoreflowVideoElement extends BaseHtmlElement {
   private activated = false;
   private fetchSeq = 0;
   private manifestAbort: AbortController | null = null;
+  /**
+   * Between connectedCallback and disconnectedCallback. Upgrading an element already in the page reports
+   * every attribute before connectedCallback while `isConnected` is true; the first render covers them all.
+   */
+  private started = false;
 
   connectedCallback(): void {
+    this.started = true;
     this.renderPosterShell();
     void this.initManifest();
   }
 
   disconnectedCallback(): void {
+    this.started = false;
     this.teardown();
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
-    if (oldValue === newValue || !this.isConnected) return;
+    if (oldValue === newValue || !this.started) return;
     if (name === 'locale') {
       // Copy changes in place; playback keeps running.
       if (this.session) this.session.setLabels(this.labels());
@@ -95,7 +108,9 @@ export class MoreflowVideoElement extends BaseHtmlElement {
   }
 
   private labels(): MoreflowVideoLabels {
-    const locale: MoreflowVideoLocale = this.getAttribute('locale')?.trim().toLowerCase().startsWith('de') ? 'de' : 'en';
+    const locale: MoreflowVideoLocale = this.getAttribute('locale')?.trim().toLowerCase().startsWith('de')
+      ? 'de'
+      : 'en';
     return resolveVideoLabels(locale);
   }
 
@@ -183,7 +198,8 @@ export class MoreflowVideoElement extends BaseHtmlElement {
     preview.playsInline = true;
     preview.autoplay = true;
     preview.preload = 'auto';
-    preview.style.cssText = 'position:absolute;inset:0;opacity:0;transition:opacity 200ms ease-out;pointer-events:none;';
+    preview.style.cssText =
+      'position:absolute;inset:0;opacity:0;transition:opacity 200ms ease-out;pointer-events:none;';
     const reveal = () => {
       preview.style.opacity = '1';
     };
@@ -214,7 +230,7 @@ export class MoreflowVideoElement extends BaseHtmlElement {
       heroUnmute,
       autoStarted,
       rememberPosition: readBooleanAttribute(this, 'remember-position') ?? !config.heroUnmuteMode,
-      positionKey: this.getAttribute('video-id') ?? this.manifest.publicKey
+      positionKey: this.getAttribute('video-id') ?? this.manifest.publicKey,
     });
     this.session = session;
     await session.start();
@@ -239,7 +255,7 @@ export class MoreflowVideoElement extends BaseHtmlElement {
         class: 'mf-poster-img',
         alt: this.manifest?.title ?? labels.videoThumbnail,
         loading: 'eager',
-        decoding: 'async'
+        decoding: 'async',
       };
       if (fetchPriority) imgAttrs.fetchpriority = fetchPriority;
       const img = createEl('img', imgAttrs);
@@ -247,11 +263,17 @@ export class MoreflowVideoElement extends BaseHtmlElement {
       figure.appendChild(img);
     }
 
-    const btn = createEl('button', { type: 'button', class: 'mf-poster-play', 'data-style': config.playButtonStyle, 'aria-label': `${labels.play} ${title}` });
+    const btn = createEl('button', {
+      type: 'button',
+      class: 'mf-poster-play',
+      'data-style': config.playButtonStyle,
+      'aria-label': `${labels.play} ${title}`,
+    });
     if (config.playButtonStyle !== 'minimal') btn.style.backgroundColor = accent;
     btn.appendChild(createIcon('play', 24));
     const preload = (): void => {
-      if (this.manifest && !this.session && !prefersNativeHls(document.createElement('video'))) void loadHlsConstructor();
+      if (this.manifest && !this.session && !prefersNativeHls(document.createElement('video')))
+        void loadHlsConstructor();
     };
     btn.addEventListener('pointerenter', preload);
     btn.addEventListener('focus', preload);

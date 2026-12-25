@@ -95,6 +95,6 @@ export function useControlsVisibility(playing: boolean): ControlsVisibility {
     onSurfacePointerMove,
     onSurfaceClick,
     revealControls,
-    setPinned
+    setPinned,
   };
 }

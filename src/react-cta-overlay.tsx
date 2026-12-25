@@ -26,7 +26,7 @@ const BUTTON_BASE = {
   borderRadius: 'var(--mf-video-radius, 8px)',
   fontWeight: 600,
   fontSize: '14px',
-  cursor: 'pointer'
+  cursor: 'pointer',
 } as const;
 
 function CtaContent({ props }: { props: MoreflowVideoCtaOverlayProps }) {
@@ -46,7 +46,7 @@ function CtaContent({ props }: { props: MoreflowVideoCtaOverlayProps }) {
         alignItems: 'center',
         background: `var(--mf-video-accent, ${props.accentColor})`,
         color: '#ffffff',
-        textDecoration: 'none'
+        textDecoration: 'none',
       }}
     >
       {cta.label}
@@ -73,7 +73,7 @@ export function MoreflowVideoCtaOverlay(props: MoreflowVideoCtaOverlayProps) {
           background: 'rgba(9, 9, 11, 0.88)',
           color: '#ffffff',
           boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
-          zIndex: 5
+          zIndex: 5,
         }}
       >
         <CtaContent props={props} />
@@ -81,7 +81,12 @@ export function MoreflowVideoCtaOverlay(props: MoreflowVideoCtaOverlayProps) {
           type="button"
           data-mf-video-cta-dismiss="true"
           onClick={props.onDismiss}
-          style={{ ...BUTTON_BASE, border: '1px solid rgba(255, 255, 255, 0.4)', background: 'transparent', color: '#ffffff' }}
+          style={{
+            ...BUTTON_BASE,
+            border: '1px solid rgba(255, 255, 255, 0.4)',
+            background: 'transparent',
+            color: '#ffffff',
+          }}
         >
           {props.labels.continueWatching}
         </button>
@@ -102,7 +107,7 @@ export function MoreflowVideoCtaOverlay(props: MoreflowVideoCtaOverlayProps) {
         justifyContent: 'center',
         gap: '16px',
         padding: '20px',
-        zIndex: 5
+        zIndex: 5,
       }}
     >
       <CtaContent props={props} />
@@ -117,7 +122,7 @@ export function MoreflowVideoCtaOverlay(props: MoreflowVideoCtaOverlayProps) {
           gap: '8px',
           border: 'none',
           background: 'rgba(255, 255, 255, 0.16)',
-          color: '#ffffff'
+          color: '#ffffff',
         }}
       >
         <ReplayIcon />

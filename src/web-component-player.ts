@@ -42,14 +42,21 @@ export function createWebPlayerSession(options: WebPlayerOptions): WebPlayerSess
   const positionWriter = options.rememberPosition ? createPlaybackPositionWriter(options.positionKey) : null;
   const resumeSeconds = options.rememberPosition ? readPlaybackPosition(options.positionKey) : null;
 
-  const video = createEl('video', { class: 'mf-video', crossorigin: 'anonymous', 'webkit-playsinline': '', 'data-mf-video-main': 'true' });
+  const video = createEl('video', {
+    class: 'mf-video',
+    crossorigin: 'anonymous',
+    'webkit-playsinline': '',
+    'data-mf-video-main': 'true',
+  });
   video.playsInline = true;
   video.controls = false;
   video.loop = config.loop;
   const mutedStart = options.heroUnmute || (options.autoStarted && config.muted);
   video.muted = mutedStart;
   for (const caption of manifest.captions) {
-    video.append(createEl('track', { kind: 'subtitles', src: caption.vttUrl, srclang: caption.language, label: caption.label }));
+    video.append(
+      createEl('track', { kind: 'subtitles', src: caption.vttUrl, srclang: caption.language, label: caption.label })
+    );
   }
 
   const ctrl = createMoreflowVideoController({
@@ -69,12 +76,12 @@ export function createWebPlayerSession(options: WebPlayerOptions): WebPlayerSess
       onEnded: () => {
         if (positionWriter) clearPlaybackPosition(options.positionKey);
         ended = true;
-      }
+      },
     },
     onStateChange: (next) => {
       state = next;
       render();
-    }
+    },
   });
 
   const visibility = createControlsVisibility(() => render());
@@ -95,7 +102,7 @@ export function createWebPlayerSession(options: WebPlayerOptions): WebPlayerSess
           setQualityLevel: ctrl.setQualityLevel,
           setCaptionLanguage: ctrl.setCaptionLanguage,
           togglePip: () => void ctrl.togglePip().catch(() => undefined),
-          toggleFullscreen: () => void ctrl.toggleFullscreen(root).catch(() => undefined)
+          toggleFullscreen: () => void ctrl.toggleFullscreen(root).catch(() => undefined),
         },
         visibility.setPinned,
         visibility.reveal
@@ -106,7 +113,7 @@ export function createWebPlayerSession(options: WebPlayerOptions): WebPlayerSess
     retry: () => void ctrl.retry(),
     restartUnmuted: () => void ctrl.restartUnmuted(),
     replay,
-    ctaClick: () => ctrl.telemetry.recordCtaClick(ctaId)
+    ctaClick: () => ctrl.telemetry.recordCtaClick(ctaId),
   });
   const titleText = config.showTitle ? (manifest.title?.trim() ?? '') : '';
 
@@ -118,7 +125,14 @@ export function createWebPlayerSession(options: WebPlayerOptions): WebPlayerSess
     figure.setAttribute('data-mf-video-captions-raised', controls && visible ? 'true' : 'false');
     figure.setAttribute('data-mf-cursor-hidden', visible ? 'false' : 'true');
     video.muted = current.muted;
-    controls?.update({ state: current, labels, ended, visible, captions: manifest.captions, chapters: manifest.chapters });
+    controls?.update({
+      state: current,
+      labels,
+      ended,
+      visible,
+      captions: manifest.captions,
+      chapters: manifest.chapters,
+    });
     overlays.update({
       labels,
       buffering: current.buffering,
@@ -128,7 +142,7 @@ export function createWebPlayerSession(options: WebPlayerOptions): WebPlayerSess
       controlsVisible: visible,
       title: titleText,
       ended,
-      currentTime: current.currentTime
+      currentTime: current.currentTime,
     });
   }
 
@@ -155,11 +169,12 @@ export function createWebPlayerSession(options: WebPlayerOptions): WebPlayerSess
       ArrowUp: () => ctrl.setVolume(Math.min(1, current.volume + 0.1)),
       ArrowDown: () => ctrl.setVolume(Math.max(0, current.volume - 0.1)),
       m: ctrl.toggleMute,
-      f: () => void ctrl.toggleFullscreen(root).catch(() => undefined)
+      f: () => void ctrl.toggleFullscreen(root).catch(() => undefined),
     };
     if (!onActivatable) actions[' '] = actions.k ?? (() => undefined);
     const firstCaption = manifest.captions[0];
-    if (firstCaption) actions.c = () => ctrl.setCaptionLanguage(current.activeCaptionLanguage ? null : firstCaption.language);
+    if (firstCaption)
+      actions.c = () => ctrl.setCaptionLanguage(current.activeCaptionLanguage ? null : firstCaption.language);
     if (/^[0-9]$/u.test(event.key) && current.duration > 0) {
       actions[event.key] = () => ctrl.seek((Number(event.key) / 10) * current.duration);
     }
@@ -174,7 +189,8 @@ export function createWebPlayerSession(options: WebPlayerOptions): WebPlayerSess
     void fetch(manifest.storyboardVttUrl, { signal: storyboardAbort.signal })
       .then((res) => (res.ok ? res.text() : ''))
       .then((text) => {
-        if (!destroyed && text) controls.setStoryboardCues(parseStoryboardVtt(text, manifest.storyboardVttUrl || manifest.storyboardUrl));
+        if (!destroyed && text)
+          controls.setStoryboardCues(parseStoryboardVtt(text, manifest.storyboardVttUrl || manifest.storyboardUrl));
       })
       .catch(() => undefined);
   };
@@ -204,6 +220,6 @@ export function createWebPlayerSession(options: WebPlayerOptions): WebPlayerSess
       figure.removeEventListener('pointermove', onPointerMove);
       root.removeEventListener('keydown', onKeyDown);
       ctrl.destroy();
-    }
+    },
   };
 }

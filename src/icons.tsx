@@ -32,18 +32,18 @@ export const VolumeIcon = ({ level }: { level: 'muted' | 'low' | 'high' }) => (
   <Icon>
     <path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a.6.6 0 0 0 1-.47V5.37a.6.6 0 0 0-1-.47L8 8.5H5a1 1 0 0 0-1 1z" />
     {level === 'muted' ? (
-      <path
-        d="M16.5 9.5l5 5m0-5l-5 5"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        fill="none"
-      />
+      <path d="M16.5 9.5l5 5m0-5l-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
     ) : (
       <>
         <path d="M15.5 9a4 4 0 0 1 0 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
         {level === 'high' && (
-          <path d="M18 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+          <path
+            d="M18 6.5a7.5 7.5 0 0 1 0 11"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            fill="none"
+          />
         )}
       </>
     )}
@@ -74,7 +74,13 @@ export const FullscreenIcon = ({ active }: { active: boolean }) => (
 
 export const ChevronIcon = ({ direction }: { direction: 'left' | 'right' }) => (
   <Icon size={18}>
-    <path d={direction === 'right' ? 'M9.3 6.7 14.6 12l-5.3 5.3-1.4-1.4 3.9-3.9-3.9-3.9z' : 'M14.7 6.7 9.4 12l5.3 5.3 1.4-1.4-3.9-3.9 3.9-3.9z'} />
+    <path
+      d={
+        direction === 'right'
+          ? 'M9.3 6.7 14.6 12l-5.3 5.3-1.4-1.4 3.9-3.9-3.9-3.9z'
+          : 'M14.7 6.7 9.4 12l5.3 5.3 1.4-1.4-3.9-3.9 3.9-3.9z'
+      }
+    />
   </Icon>
 );
 

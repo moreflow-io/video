@@ -4,7 +4,7 @@ import type {
   PublicVideoManifest,
   ResolvedVideoControlToggles,
   ResolvedVideoPlayerConfig,
-  VideoTranscriptDocument
+  VideoTranscriptDocument,
 } from './types';
 
 export const DEFAULT_MEDIA_BASE_URL = 'https://media.moreflow.io';
@@ -40,7 +40,7 @@ const DEFAULT_CONTROL_TOGGLES: ResolvedVideoControlToggles = {
   chapters: true,
   // Sales videos keep the chrome focused: PiP is opt-in.
   pip: false,
-  fullscreen: true
+  fullscreen: true,
 };
 
 export function normalizeMediaBaseUrl(mediaBaseUrl?: string): string {
@@ -67,7 +67,7 @@ function sanitizeManifestAssetUrls(manifest: PublicVideoManifest): PublicVideoMa
     previewUrl: safe(manifest.previewUrl),
     storyboardUrl: safe(manifest.storyboardUrl),
     storyboardVttUrl: safe(manifest.storyboardVttUrl),
-    transcriptUrl: isSafeHttpUrl(manifest.transcriptUrl) ? manifest.transcriptUrl : null
+    transcriptUrl: isSafeHttpUrl(manifest.transcriptUrl) ? manifest.transcriptUrl : null,
   };
 }
 
@@ -86,7 +86,7 @@ export async function loadVideoManifest(options: LoadVideoManifestOptions): Prom
   const url = buildVideoManifestUrl(options.videoId, options.mediaBaseUrl);
   const response = await fetchImpl(url, {
     headers: { accept: 'application/json' },
-    ...(options.signal ? { signal: options.signal } : {})
+    ...(options.signal ? { signal: options.signal } : {}),
   });
   if (!response.ok) {
     throw new Error(`Failed to load moreflow video manifest (${response.status}) from ${url}.`);
@@ -116,7 +116,7 @@ export async function loadVideoTranscript(
   }
   const response = await fetchImpl(transcriptUrl, {
     headers: { accept: 'application/json' },
-    ...(options.signal ? { signal: options.signal } : {})
+    ...(options.signal ? { signal: options.signal } : {}),
   });
   if (!response.ok) {
     throw new Error(`Failed to load moreflow video transcript (${response.status}) from ${transcriptUrl}.`);
@@ -134,31 +134,38 @@ export function resolvePlayerConfig(
 ): ResolvedVideoPlayerConfig {
   const controlToggles: ResolvedVideoControlToggles = {
     play: overrideConfig?.controlToggles?.play ?? manifestConfig?.controlToggles?.play ?? DEFAULT_CONTROL_TOGGLES.play,
-    volume: overrideConfig?.controlToggles?.volume ?? manifestConfig?.controlToggles?.volume ?? DEFAULT_CONTROL_TOGGLES.volume,
-    speed: overrideConfig?.controlToggles?.speed ?? manifestConfig?.controlToggles?.speed ?? DEFAULT_CONTROL_TOGGLES.speed,
-    quality: overrideConfig?.controlToggles?.quality ?? manifestConfig?.controlToggles?.quality ?? DEFAULT_CONTROL_TOGGLES.quality,
+    volume:
+      overrideConfig?.controlToggles?.volume ??
+      manifestConfig?.controlToggles?.volume ??
+      DEFAULT_CONTROL_TOGGLES.volume,
+    speed:
+      overrideConfig?.controlToggles?.speed ?? manifestConfig?.controlToggles?.speed ?? DEFAULT_CONTROL_TOGGLES.speed,
+    quality:
+      overrideConfig?.controlToggles?.quality ??
+      manifestConfig?.controlToggles?.quality ??
+      DEFAULT_CONTROL_TOGGLES.quality,
     captions:
-      overrideConfig?.controlToggles?.captions ?? manifestConfig?.controlToggles?.captions ?? DEFAULT_CONTROL_TOGGLES.captions,
+      overrideConfig?.controlToggles?.captions ??
+      manifestConfig?.controlToggles?.captions ??
+      DEFAULT_CONTROL_TOGGLES.captions,
     chapters:
-      overrideConfig?.controlToggles?.chapters ?? manifestConfig?.controlToggles?.chapters ?? DEFAULT_CONTROL_TOGGLES.chapters,
+      overrideConfig?.controlToggles?.chapters ??
+      manifestConfig?.controlToggles?.chapters ??
+      DEFAULT_CONTROL_TOGGLES.chapters,
     pip: overrideConfig?.controlToggles?.pip ?? manifestConfig?.controlToggles?.pip ?? DEFAULT_CONTROL_TOGGLES.pip,
     fullscreen:
       overrideConfig?.controlToggles?.fullscreen ??
       manifestConfig?.controlToggles?.fullscreen ??
-      DEFAULT_CONTROL_TOGGLES.fullscreen
+      DEFAULT_CONTROL_TOGGLES.fullscreen,
   };
 
   const posterMode = overrideConfig?.posterMode ?? manifestConfig?.posterMode ?? 'static';
-  const heroUnmuteMode =
-    overrideConfig?.heroUnmuteMode ?? manifestConfig?.heroUnmuteMode ?? posterMode === 'hero';
+  const heroUnmuteMode = overrideConfig?.heroUnmuteMode ?? manifestConfig?.heroUnmuteMode ?? posterMode === 'hero';
   const autoplay = overrideConfig?.autoplay ?? manifestConfig?.autoplay ?? (posterMode === 'hero' || heroUnmuteMode);
   const muted = overrideConfig?.muted ?? manifestConfig?.muted ?? (autoplay || heroUnmuteMode);
   const loop = overrideConfig?.loop ?? manifestConfig?.loop ?? heroUnmuteMode;
 
-  const endCta =
-    overrideConfig?.endCta !== undefined
-      ? overrideConfig.endCta
-      : (manifestConfig?.endCta ?? null);
+  const endCta = overrideConfig?.endCta !== undefined ? overrideConfig.endCta : (manifestConfig?.endCta ?? null);
 
   return {
     accentColor: sanitizeAccentColor(overrideConfig?.accentColor ?? manifestConfig?.accentColor),
@@ -173,7 +180,7 @@ export function resolvePlayerConfig(
     showTitle: overrideConfig?.showTitle ?? manifestConfig?.showTitle ?? false,
     showChapters: overrideConfig?.showChapters ?? manifestConfig?.showChapters ?? true,
     showTranscript: overrideConfig?.showTranscript ?? manifestConfig?.showTranscript ?? false,
-    endCta
+    endCta,
   };
 }
 

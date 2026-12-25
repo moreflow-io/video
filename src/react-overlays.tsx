@@ -20,7 +20,7 @@ export function BufferingIndicator({ label = DEFAULT_PLAYBACK_OVERLAY_LABELS.buf
         width: '40px',
         height: '40px',
         pointerEvents: 'none',
-        zIndex: 2
+        zIndex: 2,
       }}
     >
       <style>{SPINNER_KEYFRAMES}</style>
@@ -31,7 +31,7 @@ export function BufferingIndicator({ label = DEFAULT_PLAYBACK_OVERLAY_LABELS.buf
           borderRadius: '9999px',
           border: '3px solid rgba(255, 255, 255, 0.25)',
           borderTopColor: '#ffffff',
-          animation: 'mf-video-spin 0.9s linear infinite'
+          animation: 'mf-video-spin 0.9s linear infinite',
         }}
       />
     </div>
@@ -40,7 +40,7 @@ export function BufferingIndicator({ label = DEFAULT_PLAYBACK_OVERLAY_LABELS.buf
 
 export function PlaybackErrorOverlay({
   onRetry,
-  labels = DEFAULT_PLAYBACK_OVERLAY_LABELS
+  labels = DEFAULT_PLAYBACK_OVERLAY_LABELS,
 }: {
   onRetry: () => void;
   labels?: PlaybackOverlayLabels;
@@ -61,7 +61,7 @@ export function PlaybackErrorOverlay({
         textAlign: 'center',
         background: 'rgba(9, 9, 11, 0.85)',
         color: '#ffffff',
-        zIndex: 6
+        zIndex: 6,
       }}
     >
       <strong style={{ fontSize: '15px' }}>{labels.errorTitle}</strong>
@@ -78,7 +78,7 @@ export function PlaybackErrorOverlay({
           background: 'var(--mf-video-accent, #2563eb)',
           color: '#ffffff',
           fontWeight: 600,
-          cursor: 'pointer'
+          cursor: 'pointer',
         }}
       >
         {labels.retry}

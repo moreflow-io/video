@@ -33,7 +33,9 @@ export function ChaptersMenu(props: ChaptersMenuProps) {
           style={menuItemStyle}
         >
           <span>{chapter.title}</span>
-          <span style={{ opacity: 0.65, fontVariantNumeric: 'tabular-nums' }}>{formatTimeLabel(chapter.startSeconds)}</span>
+          <span style={{ opacity: 0.65, fontVariantNumeric: 'tabular-nums' }}>
+            {formatTimeLabel(chapter.startSeconds)}
+          </span>
         </button>
       ))}
     </ControlPopover>

@@ -50,11 +50,15 @@ export function createWebScrubber(onSeek: (seconds: number) => void): WebScrubbe
   const track = createEl('div', { class: 'mf-track' }, [buffered, hoverFill, progress, markers, thumb]);
   const frame = createEl('div', { class: 'mf-tooltip-frame', hidden: '' });
   const tooltipTime = createEl('span', { class: 'mf-tooltip-time' });
-  const tooltip = createEl('div', { class: 'mf-tooltip', 'data-mf-storyboard-tooltip': 'true', hidden: '' }, [frame, tooltipTime]);
-  const element = createEl('div', { class: 'mf-scrubber', role: 'slider', tabindex: '0', 'data-mf-video-scrubber': 'true' }, [
-    tooltip,
-    track
+  const tooltip = createEl('div', { class: 'mf-tooltip', 'data-mf-storyboard-tooltip': 'true', hidden: '' }, [
+    frame,
+    tooltipTime,
   ]);
+  const element = createEl(
+    'div',
+    { class: 'mf-scrubber', role: 'slider', tabindex: '0', 'data-mf-video-scrubber': 'true' },
+    [tooltip, track]
+  );
 
   let state: ScrubberState = { currentTime: 0, duration: 0, bufferedEnd: 0 };
   let chapters: readonly HostedVideoChapter[] = [];
@@ -94,7 +98,9 @@ export function createWebScrubber(onSeek: (seconds: number) => void): WebScrubbe
     const trackWidth = element.getBoundingClientRect().width;
     const tooltipWidth = cue ? cue.w + TOOLTIP_PADDING * 2 : TEXT_TOOLTIP_WIDTH;
     tooltip.style.left =
-      trackWidth > 0 ? `${clampTooltipLeft((hoverPercent / 100) * trackWidth, tooltipWidth, trackWidth)}px` : `${hoverPercent}%`;
+      trackWidth > 0
+        ? `${clampTooltipLeft((hoverPercent / 100) * trackWidth, tooltipWidth, trackWidth)}px`
+        : `${hoverPercent}%`;
     tooltip.hidden = false;
     hoverFill.style.width = `${hoverPercent}%`;
     hoverFill.hidden = false;
@@ -104,7 +110,11 @@ export function createWebScrubber(onSeek: (seconds: number) => void): WebScrubbe
     const total = duration();
     markers.replaceChildren(
       ...(total > 0 ? chapters.filter((chapter) => chapter.startSeconds > 0) : []).map((chapter) => {
-        const marker = createEl('span', { class: 'mf-chapter-marker', title: chapter.title, 'data-mf-chapter-marker': 'true' });
+        const marker = createEl('span', {
+          class: 'mf-chapter-marker',
+          title: chapter.title,
+          'data-mf-chapter-marker': 'true',
+        });
         marker.style.left = `${percentOf(chapter.startSeconds, total)}%`;
         return marker;
       })
@@ -159,7 +169,7 @@ export function createWebScrubber(onSeek: (seconds: number) => void): WebScrubbe
       ArrowRight: state.currentTime + 5,
       ArrowLeft: state.currentTime - 5,
       Home: 0,
-      End: duration()
+      End: duration(),
     };
     const target = targets[event.key];
     if (target === undefined) return;
@@ -188,7 +198,10 @@ export function createWebScrubber(onSeek: (seconds: number) => void): WebScrubbe
     element.setAttribute('aria-valuemin', '0');
     element.setAttribute('aria-valuemax', String(Math.round(total)));
     element.setAttribute('aria-valuenow', String(Math.round(next.currentTime)));
-    element.setAttribute('aria-valuetext', `${formatTimeLabel(next.currentTime)} ${labels.timeOf} ${formatTimeLabel(total)}`);
+    element.setAttribute(
+      'aria-valuetext',
+      `${formatTimeLabel(next.currentTime)} ${labels.timeOf} ${formatTimeLabel(total)}`
+    );
     if (durationChanged) renderMarkers();
   };
 
@@ -202,6 +215,6 @@ export function createWebScrubber(onSeek: (seconds: number) => void): WebScrubbe
     },
     setStoryboardCues: (next) => {
       cues = next;
-    }
+    },
   };
 }

@@ -53,8 +53,8 @@ export function SettingsMenu(props: SettingsMenuProps) {
         key: String(rate),
         label: speedLabel(rate, labels),
         selected: props.playbackRate === rate,
-        select: () => props.onPlaybackRateChange(rate)
-      }))
+        select: () => props.onPlaybackRateChange(rate),
+      })),
     });
   }
   if (props.showQuality && props.qualityLevels.length > 0) {
@@ -64,14 +64,19 @@ export function SettingsMenu(props: SettingsMenuProps) {
       label: labels.quality,
       value: current?.label ?? labels.auto,
       options: [
-        { key: '-1', label: labels.auto, selected: props.currentQualityLevel === -1, select: () => props.onQualityChange(-1) },
+        {
+          key: '-1',
+          label: labels.auto,
+          selected: props.currentQualityLevel === -1,
+          select: () => props.onQualityChange(-1),
+        },
         ...props.qualityLevels.map((lvl) => ({
           key: String(lvl.index),
           label: lvl.label,
           selected: props.currentQualityLevel === lvl.index,
-          select: () => props.onQualityChange(lvl.index)
-        }))
-      ]
+          select: () => props.onQualityChange(lvl.index),
+        })),
+      ],
     });
   }
   if (props.showCaptions && props.captions.length > 0) {
@@ -81,14 +86,19 @@ export function SettingsMenu(props: SettingsMenuProps) {
       label: labels.captions,
       value: active?.label ?? labels.off,
       options: [
-        { key: '', label: labels.off, selected: props.activeCaptionLanguage === null, select: () => props.onCaptionChange(null) },
+        {
+          key: '',
+          label: labels.off,
+          selected: props.activeCaptionLanguage === null,
+          select: () => props.onCaptionChange(null),
+        },
         ...props.captions.map((caption) => ({
           key: caption.language,
           label: caption.label,
           selected: props.activeCaptionLanguage === caption.language,
-          select: () => props.onCaptionChange(caption.language)
-        }))
-      ]
+          select: () => props.onCaptionChange(caption.language),
+        })),
+      ],
     });
   }
 
@@ -105,7 +115,12 @@ export function SettingsMenu(props: SettingsMenuProps) {
     >
       {section ? (
         <>
-          <button type="button" role="menuitem" onClick={() => setView('root')} style={{ ...menuItemStyle, justifyContent: 'flex-start', fontWeight: 600 }}>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => setView('root')}
+            style={{ ...menuItemStyle, justifyContent: 'flex-start', fontWeight: 600 }}
+          >
             <ChevronIcon direction="left" />
             <span>{section.label}</span>
           </button>
@@ -130,7 +145,14 @@ export function SettingsMenu(props: SettingsMenuProps) {
         </>
       ) : (
         sections.map((s) => (
-          <button key={s.view} type="button" role="menuitem" aria-haspopup="menu" onClick={() => setView(s.view)} style={menuItemStyle}>
+          <button
+            key={s.view}
+            type="button"
+            role="menuitem"
+            aria-haspopup="menu"
+            onClick={() => setView(s.view)}
+            style={menuItemStyle}
+          >
             <span>{s.label}</span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', opacity: 0.7 }}>
               {s.value}

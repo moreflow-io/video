@@ -5,13 +5,10 @@ import type {
   VideoMilestone,
   VideoMilestoneEvent,
   VideoPlayEvent,
-  VideoTelemetryEvent
+  VideoTelemetryEvent,
 } from './types';
 
-export type MoreflowAnalyticsTrackFn = (
-  name: string,
-  properties?: Record<string, string | number | boolean>
-) => void;
+export type MoreflowAnalyticsTrackFn = (name: string, properties?: Record<string, string | number | boolean>) => void;
 
 /** The `window.moreflowAnalytics` global from `@moreflow/analytics` (`/_mf/a.js`): either the loaded tracker or the pre-load stub with its `q` command queue. */
 type MoreflowAnalyticsGlobal = {
@@ -151,8 +148,8 @@ export function createVideoTelemetryController(options: VideoTelemetryOptions): 
       properties: {
         video_id: options.videoId,
         embed_loaded: !wasEmbedAlreadySent,
-        in_viewport: inViewport
-      }
+        in_viewport: inViewport,
+      },
     };
     emit(event);
   };
@@ -169,8 +166,8 @@ export function createVideoTelemetryController(options: VideoTelemetryOptions): 
       properties: {
         video_id: options.videoId,
         view_id: viewId,
-        muted_autoplay: mutedAutoplay
-      }
+        muted_autoplay: mutedAutoplay,
+      },
     };
     emit(event);
   };
@@ -184,8 +181,8 @@ export function createVideoTelemetryController(options: VideoTelemetryOptions): 
           properties: {
             video_id: options.videoId,
             view_id: viewId,
-            milestone
-          }
+            milestone,
+          },
         };
         emit(event);
         options.onMilestone?.(milestone);
@@ -207,8 +204,8 @@ export function createVideoTelemetryController(options: VideoTelemetryOptions): 
         watch_seconds_delta: roundedDelta,
         duration_seconds: Math.round(lastDurationSeconds * 100) / 100,
         max_percent: Math.round(maxPercent * 10) / 10,
-        buckets: bitmapToBucketsString(bucketBitmap)
-      }
+        buckets: bitmapToBucketsString(bucketBitmap),
+      },
     };
     watchSecondsDelta = 0;
     dirtyBuckets = false;
@@ -281,8 +278,8 @@ export function createVideoTelemetryController(options: VideoTelemetryOptions): 
       properties: {
         video_id: options.videoId,
         view_id: viewId,
-        cta_id: ctaId
-      }
+        cta_id: ctaId,
+      },
     };
     emit(event);
   };
@@ -343,6 +340,6 @@ export function createVideoTelemetryController(options: VideoTelemetryOptions): 
     recordCtaClick,
     flushEngagement,
     resetView,
-    destroy
+    destroy,
   };
 }

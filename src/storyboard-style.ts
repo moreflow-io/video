@@ -14,6 +14,6 @@ export function buildStoryboardVttCueStyle(cue: StoryboardCue): StoryboardThumbn
     backgroundPosition: `-${cue.x}px -${cue.y}px`,
     backgroundRepeat: 'no-repeat',
     width: `${cue.w}px`,
-    height: `${cue.h}px`
+    height: `${cue.h}px`,
   };
 }

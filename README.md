@@ -1,11 +1,51 @@
 # `@moreflow/video`
 
-Zero-JS-until-play HLS video player, TanStack Start SSR/JSON-LD loader, Web Component, and engagement telemetry for moreflow hosted videos.
+Embed moreflow hosted videos on any website. The playback code loads only when a visitor
+plays the video, so the page stays fast.
 
-## Installation
+`videoId` is the public key shown in the video's embed settings in moreflow.
+
+## HTML, WordPress, Webflow and Framer
+
+Paste these two lines where the video belongs. No installation is needed.
+
+```html
+<script src="https://api.moreflow.io/public/sdk/video/browser.js" defer></script>
+<moreflow-video video-id="pub_demo_key"></moreflow-video>
+```
+
+A Content Security Policy must allow `https://api.moreflow.io` in `script-src` and
+`https://media.moreflow.io` in `connect-src`, `img-src` and `media-src`, plus `blob:` in
+`media-src` and `worker-src`.
+
+## React
 
 ```bash
-bun add @moreflow/video
+npm install @moreflow/video
+```
+
+```tsx
+import { MoreflowVideo } from '@moreflow/video/react';
+
+export function ProductVideo() {
+  return <MoreflowVideo videoId="pub_demo_key" />;
+}
+```
+
+## Next.js (App Router)
+
+Load the video on the server, so the poster is in the first HTML and search engines read
+the `VideoObject` data. `loadMoreflowVideo` works in any server code despite its entry name:
+
+```tsx
+// app/demo/page.tsx
+import { MoreflowVideo } from '@moreflow/video/react';
+import { loadMoreflowVideo } from '@moreflow/video/tanstack-start';
+
+export default async function DemoPage() {
+  const { manifest, transcript, jsonLd } = await loadMoreflowVideo({ videoId: 'pub_demo_key' });
+  return <MoreflowVideo manifest={manifest} transcript={transcript} jsonLd={jsonLd} showTranscript />;
+}
 ```
 
 ## TanStack Start SSR + `<MoreflowVideo />`
@@ -59,9 +99,9 @@ export function VideoWithBookingCta({ videoId }: { videoId: string }) {
 }
 ```
 
-## Non-React `<moreflow-video>` Web Component
+## `<moreflow-video>` with a bundler
 
-For static HTML or non-React frameworks, register the `<moreflow-video>` custom element:
+In Vue, Svelte and other bundled apps, install the package and register the `<moreflow-video>` custom element:
 
 ```ts
 import { defineMoreflowVideoElement } from '@moreflow/video';

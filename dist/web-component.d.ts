@@ -9,6 +9,11 @@ export declare class MoreflowVideoElement extends BaseHtmlElement {
     private activated;
     private fetchSeq;
     private manifestAbort;
+    /**
+     * Between connectedCallback and disconnectedCallback. Upgrading an element already in the page reports
+     * every attribute before connectedCallback while `isConnected` is true; the first render covers them all.
+     */
+    private started;
     connectedCallback(): void;
     disconnectedCallback(): void;
     attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void;

@@ -37,21 +37,27 @@ function textButton(className: string, onClick: () => void, attrs: Record<string
 }
 
 function createCtaLink(cta: HostedVideoEndCta, onClick: () => void): HTMLAnchorElement {
-  const link = createEl('a', {
-    class: 'mf-cta-btn mf-cta-link',
-    href: cta.url.trim(),
-    target: cta.openInNewTab ? '_blank' : undefined,
-    rel: cta.openInNewTab ? 'noopener noreferrer' : undefined,
-    'data-mf-video-cta-link': 'true'
-  }, [cta.label]);
+  const link = createEl(
+    'a',
+    {
+      class: 'mf-cta-btn mf-cta-link',
+      href: cta.url.trim(),
+      target: cta.openInNewTab ? '_blank' : undefined,
+      rel: cta.openInNewTab ? 'noopener noreferrer' : undefined,
+      'data-mf-video-cta-link': 'true',
+    },
+    [cta.label]
+  );
   link.addEventListener('click', onClick);
   return link;
 }
 
 export function createWebOverlays(endCta: HostedVideoEndCta | null, actions: WebOverlayActions): WebOverlays {
-  const buffering = createEl('div', { class: 'mf-buffering', role: 'status', 'data-mf-video-buffering': 'true', hidden: '' }, [
-    createEl('div', { class: 'mf-spinner' })
-  ]);
+  const buffering = createEl(
+    'div',
+    { class: 'mf-buffering', role: 'status', 'data-mf-video-buffering': 'true', hidden: '' },
+    [createEl('div', { class: 'mf-spinner' })]
+  );
 
   const errorTitle = createEl('strong', { class: 'mf-error-title' });
   const errorBody = createEl('span', { class: 'mf-error-body' });
@@ -59,7 +65,7 @@ export function createWebOverlays(endCta: HostedVideoEndCta | null, actions: Web
   const error = createEl('div', { class: 'mf-error', role: 'alert', 'data-mf-video-error': 'true', hidden: '' }, [
     errorTitle,
     errorBody,
-    retryBtn
+    retryBtn,
   ]);
 
   const heroLabel = createEl('span');
@@ -70,23 +76,31 @@ export function createWebOverlays(endCta: HostedVideoEndCta | null, actions: Web
 
   const safeCta = endCta && isSafeHttpUrl(endCta.url) ? endCta : null;
   const atSeconds = endCta?.atSeconds;
-  const dismissBtn = textButton('mf-cta-btn mf-cta-dismiss', () => {
-    timedDismissed = true;
-    render();
-  }, { 'data-mf-video-cta-dismiss': 'true' });
+  const dismissBtn = textButton(
+    'mf-cta-btn mf-cta-dismiss',
+    () => {
+      timedDismissed = true;
+      render();
+    },
+    { 'data-mf-video-cta-dismiss': 'true' }
+  );
   const card = createEl('aside', { class: 'mf-cta-card', 'data-mf-video-cta-card': 'true', hidden: '' }, [
     ...(safeCta ? [createCtaLink(safeCta, actions.ctaClick)] : []),
-    dismissBtn
+    dismissBtn,
   ]);
   const replayLabel = createEl('span');
-  const replayBtn = textButton('mf-cta-btn mf-replay', () => {
-    timedDismissed = false;
-    actions.replay();
-  }, { 'data-mf-video-replay': 'true' });
+  const replayBtn = textButton(
+    'mf-cta-btn mf-replay',
+    () => {
+      timedDismissed = false;
+      actions.replay();
+    },
+    { 'data-mf-video-replay': 'true' }
+  );
   replayBtn.append(createIcon('replay'), replayLabel);
   const endOverlay = createEl('div', { class: 'mf-cta-overlay', 'data-mf-video-cta-overlay': 'true', hidden: '' }, [
     ...(safeCta ? [createCtaLink(safeCta, actions.ctaClick)] : []),
-    replayBtn
+    replayBtn,
   ]);
 
   let timedDismissed = false;
@@ -126,6 +140,6 @@ export function createWebOverlays(endCta: HostedVideoEndCta | null, actions: Web
     update: (view) => {
       last = view;
       render();
-    }
+    },
   };
 }

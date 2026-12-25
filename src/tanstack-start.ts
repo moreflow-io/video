@@ -6,7 +6,7 @@ import type {
   MoreflowVideoPosterFetchPriority,
   PublicVideoManifest,
   VideoObjectJsonLd,
-  VideoTranscriptDocument
+  VideoTranscriptDocument,
 } from './types';
 
 export type LoadMoreflowVideoOptions = {
@@ -34,7 +34,7 @@ export async function loadMoreflowVideo(options: LoadMoreflowVideoOptions): Prom
     videoId: options.videoId,
     mediaBaseUrl: options.mediaBaseUrl,
     fetch: options.fetch,
-    signal: options.signal
+    signal: options.signal,
   });
 
   let transcript: VideoTranscriptDocument | null = null;
@@ -56,22 +56,22 @@ export async function loadMoreflowVideo(options: LoadMoreflowVideoOptions): Prom
           as: 'image',
           href: manifest.posterUrl,
           type: 'image/webp',
-          ...(options.posterFetchPriority ? { fetchPriority: options.posterFetchPriority } : {})
-        }
+          ...(options.posterFetchPriority ? { fetchPriority: options.posterFetchPriority } : {}),
+        },
       ]
     : [];
 
   const jsonLd = buildVideoObjectJsonLd(manifest, {
     transcript,
     description: options.description,
-    embedUrl: options.embedUrl
+    embedUrl: options.embedUrl,
   });
 
   return {
     manifest,
     transcript,
     preloadLinks,
-    jsonLd
+    jsonLd,
   };
 }
 
@@ -80,6 +80,6 @@ export type {
   MoreflowVideoPosterFetchPriority,
   PublicVideoManifest,
   VideoObjectJsonLd,
-  VideoTranscriptDocument
+  VideoTranscriptDocument,
 };
 export { buildVideoObjectJsonLd, formatIso8601Duration };

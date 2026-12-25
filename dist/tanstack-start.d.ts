@@ -19,5 +19,5 @@ export type LoadedMoreflowVideo = {
     jsonLd: VideoObjectJsonLd;
 };
 export declare function loadMoreflowVideo(options: LoadMoreflowVideoOptions): Promise<LoadedMoreflowVideo>;
-export type { MoreflowPreloadLink, MoreflowVideoPosterFetchPriority, PublicVideoManifest, VideoObjectJsonLd, VideoTranscriptDocument };
+export type { MoreflowPreloadLink, MoreflowVideoPosterFetchPriority, PublicVideoManifest, VideoObjectJsonLd, VideoTranscriptDocument, };
 export { buildVideoObjectJsonLd, formatIso8601Duration };

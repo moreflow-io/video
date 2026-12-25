@@ -70,7 +70,7 @@ export const MOREFLOW_VIDEO_LABELS: Readonly<Record<MoreflowVideoLocale, Moreflo
     retry: 'Retry',
     transcript: 'Transcript',
     showTranscript: 'Show transcript',
-    hideTranscript: 'Hide transcript'
+    hideTranscript: 'Hide transcript',
   },
   de: {
     play: 'Abspielen',
@@ -103,8 +103,8 @@ export const MOREFLOW_VIDEO_LABELS: Readonly<Record<MoreflowVideoLocale, Moreflo
     retry: 'Erneut versuchen',
     transcript: 'Transkript',
     showTranscript: 'Transkript anzeigen',
-    hideTranscript: 'Transkript ausblenden'
-  }
+    hideTranscript: 'Transkript ausblenden',
+  },
 };
 
 export function resolveVideoLabels(

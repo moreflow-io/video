@@ -74,6 +74,6 @@ export function createPlaybackPositionWriter(
     flush(seconds, durationSeconds) {
       lastWriteAt = now();
       writePlaybackPosition(videoId, seconds, durationSeconds);
-    }
+    },
   };
 }

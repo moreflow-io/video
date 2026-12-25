@@ -66,7 +66,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
       }
       setTrackWidth(trackRef.current?.getBoundingClientRect().width ?? 0);
       setHoverTime(target);
-    }
+    },
   });
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -75,7 +75,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
       ArrowRight: currentTime + 5,
       ArrowLeft: currentTime - 5,
       Home: 0,
-      End: safeDuration
+      End: safeDuration,
     };
     const target = targets[event.key];
     if (target === undefined) return;
@@ -87,7 +87,9 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
   const tooltipWidth = hoverCue ? hoverCue.w + TOOLTIP_PADDING * 2 : TEXT_TOOLTIP_WIDTH;
   const hoverPercent = hoverTime !== null ? percentOf(hoverTime, safeDuration) : 0;
   const tooltipLeft =
-    trackWidth > 0 ? `${clampTooltipLeft((hoverPercent / 100) * trackWidth, tooltipWidth, trackWidth)}px` : `${hoverPercent}%`;
+    trackWidth > 0
+      ? `${clampTooltipLeft((hoverPercent / 100) * trackWidth, tooltipWidth, trackWidth)}px`
+      : `${hoverPercent}%`;
 
   return (
     <div
@@ -112,7 +114,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
         alignItems: 'center',
         cursor: 'pointer',
         touchAction: 'none',
-        outline: 'none'
+        outline: 'none',
       }}
     >
       {hoverTime !== null && (
@@ -133,7 +135,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
             alignItems: 'center',
             gap: '2px',
             boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
-            boxSizing: 'border-box'
+            boxSizing: 'border-box',
           }}
         >
           {hoverCue && <div style={{ ...buildStoryboardVttCueStyle(hoverCue), borderRadius: '4px' }} />}
@@ -149,7 +151,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
           height: active ? '6px' : '4px',
           borderRadius: '9999px',
           background: 'rgba(255, 255, 255, 0.24)',
-          transition: 'height 0.15s ease'
+          transition: 'height 0.15s ease',
         }}
       >
         <div
@@ -159,7 +161,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
             inset: '0 auto 0 0',
             width: `${bufferedPercent}%`,
             borderRadius: '9999px',
-            background: 'rgba(255, 255, 255, 0.4)'
+            background: 'rgba(255, 255, 255, 0.4)',
           }}
         />
         {hoverTime !== null && (
@@ -169,7 +171,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
               inset: '0 auto 0 0',
               width: `${hoverPercent}%`,
               borderRadius: '9999px',
-              background: 'rgba(255, 255, 255, 0.18)'
+              background: 'rgba(255, 255, 255, 0.18)',
             }}
           />
         )}
@@ -180,7 +182,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
             inset: '0 auto 0 0',
             width: `${progressPercent}%`,
             borderRadius: '9999px',
-            background: accent
+            background: accent,
           }}
         />
         {props.showChapters &&
@@ -199,7 +201,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
                   left: `${percentOf(chapter.startSeconds, safeDuration)}%`,
                   width: '3px',
                   background: 'rgba(9, 9, 11, 0.85)',
-                  transform: 'translateX(-50%)'
+                  transform: 'translateX(-50%)',
                 }}
               />
             ))}
@@ -216,7 +218,7 @@ export function MoreflowVideoScrubber(props: MoreflowVideoScrubberProps) {
             boxShadow: '0 0 0 3px rgba(255, 255, 255, 0.9)',
             transform: `translate(-50%, -50%) scale(${active ? 1 : 0})`,
             transition: 'transform 0.15s ease',
-            pointerEvents: 'none'
+            pointerEvents: 'none',
           }}
         />
       </div>

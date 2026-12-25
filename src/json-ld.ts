@@ -28,10 +28,14 @@ export function buildVideoObjectJsonLd(
     name: manifest.title ?? manifest.publicKey,
     thumbnailUrl: [manifest.posterUrl],
     contentUrl: manifest.hlsUrl,
-    uploadDate: manifest.updatedAt
+    uploadDate: manifest.updatedAt,
   };
 
-  if (typeof manifest.durationSeconds === 'number' && Number.isFinite(manifest.durationSeconds) && manifest.durationSeconds > 0) {
+  if (
+    typeof manifest.durationSeconds === 'number' &&
+    Number.isFinite(manifest.durationSeconds) &&
+    manifest.durationSeconds > 0
+  ) {
     jsonLd.duration = formatIso8601Duration(manifest.durationSeconds);
   }
   if (options.description) {

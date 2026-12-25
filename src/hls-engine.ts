@@ -36,28 +36,35 @@ export type HlsConstructorLike = {
 };
 
 let hlsModulePromise: Promise<HlsConstructorLike | null> | null = null;
+let importHls: () => Promise<unknown> = () => import('hls.js');
+
+/** Replaces how hls.js is loaded; the script-tag build has no bundler to resolve the package. */
+export function setHlsImporter(importer: () => Promise<unknown>): void {
+  importHls = importer;
+  hlsModulePromise = null;
+}
 
 export function loadHlsConstructor(): Promise<HlsConstructorLike | null> {
   if (!hlsModulePromise) {
-    hlsModulePromise = import('hls.js')
+    hlsModulePromise = importHls()
       .then((mod) => {
-        const candidate = Reflect.get(mod, 'default') ?? mod;
-        return typeof candidate === 'function' &&
-          typeof Reflect.get(candidate, 'isSupported') === 'function'
+        const candidate = (mod && Reflect.get(mod, 'default')) ?? mod;
+        return typeof candidate === 'function' && typeof Reflect.get(candidate, 'isSupported') === 'function'
           ? (candidate as HlsConstructorLike)
           : null;
       })
-      .catch(() => null);
+      .catch(() => {
+        // The next play tries again: a dropped connection must not disable the player for the whole visit.
+        hlsModulePromise = null;
+        return null;
+      });
   }
   return hlsModulePromise;
 }
 
 export function canPlayNativeHls(video?: Pick<HTMLVideoElement, 'canPlayType'> | null): boolean {
   if (!video || typeof video.canPlayType !== 'function') return false;
-  return (
-    video.canPlayType('application/vnd.apple.mpegurl') !== '' ||
-    video.canPlayType('application/x-mpegURL') !== ''
-  );
+  return video.canPlayType('application/vnd.apple.mpegurl') !== '' || video.canPlayType('application/x-mpegURL') !== '';
 }
 
 type NavigatorLike = { userAgent?: string; maxTouchPoints?: number } | undefined;
